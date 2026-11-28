@@ -63,7 +63,7 @@ fun VisualDesignScreen(modifier:Modifier=Modifier,projectKey:String?=null,projec
    }
   }
   selected?.let{id->val item=elements.firstOrNull{it.id==id};if(item!=null){
-   Row(verticalAlignment=Alignment.CenterVertically){Text("Selected: \${item.type}",color=Color.White,fontSize=12.sp,modifier=Modifier.weight(1f));TextButton(onClick={editText=item.text;showEdit=true}){Text("Edit")};TextButton(onClick={save(elements.filterNot{it.id==id});selected=null}){Text("Delete",color=Color(0xFFFF9999))}}
+   Row(verticalAlignment=Alignment.CenterVertically){Text("Selected: ${item.type}",color=Color.White,fontSize=12.sp,modifier=Modifier.weight(1f));TextButton(onClick={editText=item.text;showEdit=true}){Text("Edit")};TextButton(onClick={save(elements.filterNot{it.id==id});selected=null}){Text("Delete",color=Color(0xFFFF9999))}}
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(0xFF28334A,0xFF435D8A,0xFF734C86,0xFF267B72,0xFFB56B45).forEach{shade->Box(Modifier.size(28.dp).background(Color(shade),RoundedCornerShape(8.dp)).clickable{save(elements.map{e->if(e.id==id)e.copy(color=shade)else e})})}}
   }}
   Text(status,color=Color(0xFF9AA4B5),fontSize=10.sp)
