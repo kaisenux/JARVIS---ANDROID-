@@ -48,9 +48,10 @@ suspend fun loadAssistantExecutableTools(context: Context): List<AssistantExecut
                     )
                     output.add(AssistantExecutableTool(tool) { arguments ->
                         val invocationId = UUID.randomUUID().toString()
+                        val authMode = apiPrefs.getString("auth_mode_" + definition.descriptor.id, "bearer") ?: "bearer"
                         val result = apiExecutor.invoke(
                             definition, action.name, arguments,
-                            setOf("network.request"), setOf(invocationId), invocationId, "bearer"
+                            setOf("network.request"), setOf(invocationId), invocationId, authMode
                         )
                         if (result.success) result.output else "API plugin error: ${result.output}"
                     })
