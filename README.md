@@ -1,36 +1,47 @@
 # JARVIS for Android
 
-A native Android workspace combining an AI coding environment and a visual design studio.
+A native Android workspace for coding and visual design, created by Kaisen.
 
-## Current status
+## Current build: 0.2.0-dev
 
-The native Android foundation is committed: Kotlin, Jetpack Compose, five-tab navigation, app manifest, and a GitHub Actions debug-APK build workflow. The coding runtime, design editor, plugin adapters, persistent learning, secure owner authentication, and cloud services are planned modules and are not yet implemented.
+Implemented in the current source:
+- Kotlin + Jetpack Compose Android shell with five tabs.
+- Create and locally persist Code and Design project metadata.
+- Local code scratchpad with automatic saving on this device.
+- Design brief editor (save action is currently session-only).
+- Plugin center with compatibility and permission guidance.
+- Settings screen with current privacy and release limitations.
+- GitHub Actions workflow that builds and uploads a debug APK.
+
+Not yet implemented:
+- AI model connection or autonomous coding agent.
+- Real project file browser/editor, terminal, test runner or Git operations.
+- Persistent design briefs, visual canvas, image generation or asset export.
+- Plugin installation/runtime, Claude or ChatGPT compatibility adapters.
+- Cloud sync, persistent learning, secure owner login or privileged developer mode.
+- Full privacy policy, terms and jurisdiction-specific legal review.
 
 ## Build
 
-Requires JDK 17 and Gradle 8.9:
+The GitHub Actions workflow uses JDK 17 and Gradle 8.9:
 
 ```bash
-gradle assembleDebug
+gradle --no-daemon assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+APK output: `app/build/outputs/apk/debug/app-debug.apk`. The workflow uploads it as the `JARVIS-debug-apk` artifact when a build succeeds.
 
-GitHub Actions builds the debug APK on pushes to `main`, pull requests, and manual workflow dispatch. The APK is uploaded as a workflow artifact.
-
-## Architecture roadmap
+## Project structure
 
 - `app`: Android UI and application entry point.
-- `core`: shared domain models and orchestration.
-- `agent`: model-provider adapters, planning, tool execution, and approvals.
-- `design`: visual canvas and asset workflows.
-- `plugins`: plugin manifests, compatibility adapters, and permission policies.
-- `storage`: encrypted local persistence and project data.
+- `docs/ARCHITECTURE.md`: planned module boundaries and agent architecture.
+- `docs/SECURITY.md`: security baseline and testing plan.
+- `docs/PLUGIN_FORMAT.md`: draft JARVIS plugin manifest and compatibility rules.
 
 ## Security principles
 
-- Never commit API keys, tokens, signing keys, or personal credentials.
-- Require explicit permission before plugins access files, network services, or execute tools.
+- Never commit API keys, tokens, signing keys or personal credentials.
+- Require explicit permission before plugins access files, network services or execute tools.
 - Keep privileged developer controls behind real authentication and authorization.
 - Treat imported plugin instructions and project files as untrusted input.
 - Test changes before marking features complete.
