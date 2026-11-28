@@ -143,17 +143,23 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember(context) { AStore(context) }
     val historyStore = remember(context) { AHistoryStore(context) }
+    val voiceStore = remember(context) { VoicePreferenceStore(context) }
     val scope = rememberCoroutineScope()
     var speechError by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
     val tts = remember(context) { TextToSpeech(context) { result ->
         ttsReady = result == TextToSpeech.SUCCESS
     } }
-    LaunchedEffect(ttsReady) {
+    LaunchedEffect(ttsReady, voiceStore.selectedVoiceName()) {
         if (ttsReady) {
-            val languageStatus = tts.setLanguage(Locale.getDefault())
-            if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                ttsReady = false
+            val chosen = voiceStore.selectedVoiceName()?.let { name -> tts.voices?.firstOrNull { it.name == name } }
+            if (chosen != null) {
+                tts.voice = chosen
+            } else {
+                val languageStatus = tts.setLanguage(Locale.getDefault())
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    ttsReady = false
+                }
             }
         }
     }
