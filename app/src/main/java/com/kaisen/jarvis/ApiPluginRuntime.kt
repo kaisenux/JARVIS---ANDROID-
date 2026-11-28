@@ -206,7 +206,11 @@ class ApiPluginExecutor(
             } else {
                 val args = JSONObject(argumentsJson)
                 val query = args.keys().asSequence().map { key ->
-                    URLEncoder.encode(key, "UTF-8") + "=" + URLEncoder.encode(args.opt(key).toString(), "UTF-8")
+                    val value = args.opt(key)
+                    require(value == null || value is String || value is Number || value is Boolean) {
+                        "GET query arguments must be scalar values."
+                    }
+                    URLEncoder.encode(key, "UTF-8") + "=" + URLEncoder.encode(value?.toString().orEmpty(), "UTF-8")
                 }.joinToString("&")
                 connection.disconnect()
                 val getUrl = url + if (query.isEmpty()) "" else (if (url.contains("?")) "&" else "?") + query
