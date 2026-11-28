@@ -41,6 +41,28 @@ fun McpServerManagerPanel() {
             "Supports remote MCP Streamable HTTP over HTTPS. Local stdio servers and arbitrary downloaded code are not supported.",
             color = Color(0xFF9AA4B5), fontSize = 11.sp
         )
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2636))) {
+            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Composio Connect", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(
+                    "Connect 1,500+ supported apps through Composio's hosted MCP service. No Composio API key is required in JARVIS. When an app is needed, Composio opens its own OAuth approval flow.",
+                    color = Color(0xFFB7C4D8), fontSize = 11.sp
+                )
+                Button(
+                    onClick = {
+                        val server = McpServerConfig(
+                            id = "composio-connect",
+                            name = "Composio Connect",
+                            endpoint = "https://connect.composio.dev/mcp"
+                        )
+                        store.save(server)
+                        servers = store.list()
+                        status = "Composio Connect added. Select Connect / refresh tools, then ask JARVIS to discover or connect an app."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (servers.any { it.id == "composio-connect" }) "Refresh Composio connection" else "Add Composio — no API key") }
+            }
+        }
         OutlinedTextField(serverName, { serverName = it }, Modifier.fillMaxWidth(), label = { Text("Server name") }, singleLine = true)
         OutlinedTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS MCP endpoint") }, singleLine = true)
         OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Bearer token (optional)") },
