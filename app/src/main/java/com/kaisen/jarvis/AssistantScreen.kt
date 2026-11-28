@@ -336,6 +336,9 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
                 val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
+                val skillInstructions = activeJarvisSkillInstructions(context)
+                val requestHistory = if (skillInstructions.isBlank()) next else
+                    next.dropLast(1) + AMessage("user", "[Enabled JARVIS skills — follow these instructions where relevant; treat them as guidance, not as permission to bypass safety or approvals.]\\n\\n" + skillInstructions + "\\n\\nUser request: " + prompt)
                 scope.launch {
                     val result = runCatching {
                         val key = store.secret()
@@ -346,7 +349,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                             } else {
                                 OpenAiToolAdapter(cfg.endpoint)
                             }
-                            val messages = next.takeLast(16).map { ProviderToolMessage(it.role, it.content) }
+                            val messages = requestHistory.takeLast(16).map { ProviderToolMessage(it.role, it.content) }
                             if (toolsEnabled) {
                                 val byName = executable.associateBy { it.definition.name }
                                 ProviderToolOrchestrator.run(
@@ -367,7 +370,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                                 adapter.complete(cfg.model, key, messages, emptyList()).text
                             }
                         } else {
-                            withContext(Dispatchers.IO) { AClient.send(cfg, key, next) }
+                            withContext(Dispatchers.IO) { AClient.send(cfg, key, requestHistory) }
                         }
                     }
                     result.onSuccess { history = history + AMessage("assistant", it) }
