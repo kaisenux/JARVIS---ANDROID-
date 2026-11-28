@@ -13,7 +13,7 @@ Implemented in the current source:
 - Safe relative-path validation for nested workspace operations, with traversal and absolute paths rejected.
 - Interactive visual Design Studio with draggable text/card/button elements, editable labels, color choices, project-isolated persistence and JSON export.
 - Plugin manifest import with size, identifier, required-field and permission-name validation. Users can approve/revoke each requested permission locally per plugin; approvals do not execute third-party code or activate integrations.
-- Agent policy checks for read, write, delete, command, network and publish operations.
+- Agent policy checks for read, write, delete, command, network and publish operations.\n- Remote MCP Streamable HTTP client with HTTPS-only endpoints, bounded responses and explicit approval before tool calls.\n- Declarative HTTPS API plugin actions with per-plugin network permission, explicit invocation approval and encrypted API credentials.\n- Markdown skill manager with local import, enable/disable controls and bounded instruction injection.
 - Restricted workspace tool executor for reading, writing and deleting named files inside the selected folder. Writes and deletions require explicit approval. No shell or arbitrary path execution is provided.
 - Optional local learning notes. Users must enable the feature and manually add notes; disabling it clears the notes. This is not automatic chat ingestion or model retraining.
 - Developer Studio can inspect selected source folders, edit a local proposal and export it without modifying the original source. Applying changes remains locked until trusted owner authentication and a reviewed update pipeline exist.
@@ -23,11 +23,11 @@ Implemented in the current source:
 
 ## Not yet implemented
 
-- Autonomous multi-step AI coding agent, model switching, streaming responses, tool calling, image input or multimodal model support. The current Assistant supports one user-configured OpenAI-compatible HTTPS chat endpoint.
+- Fully autonomous multi-step AI coding agent, model switching, streaming responses, image input or multimodal model support. The Assistant supports configured OpenAI-compatible and Claude provider paths, bounded tool orchestration and explicit action approval.
 - Terminal, test runner, Git operations or command sandbox.
 - Full JARVIS self-editing agent, authenticated apply/commit flow, isolated build runner or rollback workflow. Developer Studio only exports proposals.
 - Image/asset library, image generation or export to production-ready design formats. The current canvas exports its editable JSON format.
-- Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox. Local permission approvals are registry preferences only.
+- Arbitrary downloaded plugin code, stdio MCP servers, unrestricted plugin execution or a complete plugin sandbox. MCP and declarative HTTPS actions are supported; imported third-party code is not executed.
 - Automatic learning from conversations, skill generation/versioning or cloud sync. Assistant conversations are stored locally on the device.
 - Server-side developer authorization or audit service.
 - Complete privacy policy, terms, dependency/license audit and jurisdiction-specific legal review.
