@@ -124,14 +124,14 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     var history by remember { mutableStateOf(listOf<AMessage>()) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
 
     Column(modifier.fillMaxSize().background(Color(0xFF080A0F)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(if (connected) "Provider: \${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
+                Text(if (connected) "Provider: ${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
             }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
         }
@@ -156,16 +156,16 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             }
             if (busy) item { Text("JARVIS is thinking…", color = AAccent, fontSize = 12.sp) }
         }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFFF9999), fontSize = 11.sp)
+        if (requestError.isNotBlank()) Text(requestError, color = Color(0xFFFF9999), fontSize = 11.sp)
         Row(verticalAlignment = Alignment.Bottom) {
             OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Message JARVIS…") }, maxLines = 4, enabled = !busy)
             IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
-                val prompt = input.trim(); input = ""; error = ""
+                val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching { AClient.send(cfg, store.secret(), next) } }
                     result.onSuccess { history = history + AMessage("assistant", it) }
-                        .onFailure { error = it.message ?: "Provider request failed." }
+                        .onFailure { requestError = it.message ?: "Provider request failed." }
                     busy = false
                 }
             }) { Icon(Icons.Default.Send, "Send", tint = AAccent) }
