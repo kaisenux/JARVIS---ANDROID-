@@ -39,3 +39,17 @@ The Plugin Center now supports per-plugin, per-permission local approval and rev
 No third-party plugin runtime or compatibility adapter is included yet. Claude tool definitions, MCP servers and ChatGPT integrations require separate reviewed adapters; they are not automatically interchangeable. Historical ChatGPT plugins are not assumed to be directly compatible.
 
 Before runtime support is added, JARVIS must implement publisher/source display, signature or provenance checks, server-backed authorization where required, secure credential storage, network restrictions, execution isolation, audit logs and regression tests. Local permission toggles are not a security boundary. Arbitrary downloaded code must never run inside the main app process.
+
+
+## Normalized adapter contract (API v1)
+
+The first adapter contract is defined in `PluginRuntime.kt`:
+
+- A `PluginDescriptor` declares identity, API version and requested capabilities.
+- A `PluginToolDefinition` describes a tool and its JSON input schema.
+- A `JarvisPluginAdapter` is the host-side interface for reviewed integrations.
+- `PluginAdapterRegistry` accepts only adapters compiled into the app and matching the current API version.
+- `PluginPermissionGate` checks the exact capabilities required by each invocation. Mutating calls additionally require approval for that specific invocation ID.
+- `ExternalToolNormalizer` validates a common representation for MCP, Claude-derived, ChatGPT-derived and custom tool descriptions.
+
+This is an adapter foundation only. No remote MCP connection, Claude API adapter, ChatGPT API adapter, third-party code loader, plugin execution UI or credential flow is enabled yet. Normalizing an external tool definition does not connect to its provider, authorize it, or execute it. Third-party code must not be loaded into the main Android process.
