@@ -55,7 +55,29 @@ class OpenAiToolAdapter(
         require(model.isNotBlank() && apiKey.isNotBlank()) { "Provider model and API key are required." }
         val endpoint = validateBaseUrl(baseUrl) + "/chat/completions"
         val messagesJson = JSONArray()
-        messages.forEach { messagesJson.put(JSONObject().put("role", it.role).put("content", it.content)) }
+        messages.forEach { message ->
+            when (message.role) {
+                "assistant_tool_calls" -> {
+                    val stored = JSONArray(message.content)
+                    val calls = JSONArray()
+                    for (i in 0 until stored.length()) {
+                        val item = stored.getJSONObject(i)
+                        calls.put(JSONObject().put("id", item.getString("id")).put("type", "function")
+                            .put("function", JSONObject().put("name", item.getString("name"))
+                                .put("arguments", item.getString("arguments"))))
+                    }
+                    messagesJson.put(JSONObject().put("role", "assistant").put("content", JSONObject.NULL).put("tool_calls", calls))
+                }
+                "tool" -> {
+                    val stored = JSONObject(message.content)
+                    messagesJson.put(JSONObject().put("role", "tool")
+                        .put("tool_call_id", stored.getString("tool_call_id"))
+                        .put("name", stored.optString("name"))
+                        .put("content", stored.optString("content")))
+                }
+                else -> messagesJson.put(JSONObject().put("role", message.role).put("content", message.content))
+            }
+        }
         val body = JSONObject().put("model", model).put("messages", messagesJson)
             .put("tool_choice", "auto").put("stream", false)
         if (tools.isNotEmpty()) {
@@ -148,8 +170,11 @@ class ClaudeToolAdapter(
         require(model.isNotBlank() && apiKey.isNotBlank()) { "Claude model and API key are required." }
         val url = validateEndpoint(endpoint)
         val messagesJson = JSONArray()
-        messages.filter { it.role == "user" || it.role == "assistant" }.forEach {
-            messagesJson.put(JSONObject().put("role", it.role).put("content", it.content))
+        messages.filter { it.role == "user" || it.role == "assistant" }.forEach { message ->
+            val content = if (message.content.trimStart().startsWith("[")) {
+                runCatching { JSONArray(message.content) }.getOrElse { message.content }
+            } else message.content
+            messagesJson.put(JSONObject().put("role", message.role).put("content", content))
         }
         val body = JSONObject().put("model", model).put("max_tokens", 4096).put("messages", messagesJson)
         if (tools.isNotEmpty()) {
