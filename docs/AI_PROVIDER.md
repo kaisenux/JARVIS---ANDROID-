@@ -1,25 +1,13 @@
-# JARVIS AI Provider Connection
+# JARVIS Assistant
 
-## Current capability
+The Assistant supports a single user-configured HTTPS endpoint implementing OpenAI-compatible chat completions. API keys are encrypted with Android Keystore. Conversation history is stored locally on the device and can be cleared from the Assistant screen.
 
-The Assistant tab can call a user-configured HTTPS service that implements the OpenAI-compatible `POST /chat/completions` request and response format. The user supplies the base URL, model ID and API key in the app. The app does not bundle a model or provide free model usage.
+Android speech recognition can insert dictated text into the composer using the device's available recognition service. Text-to-speech can read assistant replies aloud. Recognition availability and language support depend on installed Android services.
 
-## Key handling
-
-- API keys are encrypted with an AES-GCM key generated in Android Keystore.
-- Keys are not stored in source code, the APK build configuration, or repository files.
-- Redirect following is disabled for provider requests.
-- Provider endpoints must use HTTPS; local hostnames and common private IPv4 ranges are rejected.
-- Removing the provider key clears the stored configuration and deletes the Keystore key.
-
-## Current limits
-
-- One configured provider at a time.
-- OpenAI-compatible non-streaming chat completions only.
-- Conversation history is kept in memory for the active screen session and is not persisted.
-- No tool calling, file attachment, image input, voice, model discovery, account login, billing, or server-side proxy is implemented yet.
-- The configured provider may receive conversation content and the API key as part of the authenticated request. Use only a provider you trust and review its privacy policy and age requirements.
-
-## Next work
-
-Add provider-specific adapters, streaming responses, persisted conversations with clear/delete controls, tool-call approval, multimodal input, and a secure owner-authentication backend before enabling Developer Mode.
+Current limitations:
+- One provider at a time; no provider discovery or model switching.
+- Non-streaming text chat only.
+- No image/file input, tool calling, autonomous agent loop or cloud sync.
+- One local conversation history, not multiple named conversations.
+- Provider requests send message content and the key to the endpoint the user configured. The user must trust that provider and review its privacy terms.
+- Provider usage may incur charges and provider age requirements apply.
