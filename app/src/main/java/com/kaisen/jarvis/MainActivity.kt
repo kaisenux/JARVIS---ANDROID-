@@ -512,10 +512,36 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
     }
     if (showTemplates) {
         val templates = listOf(
-            "Kotlin starter" to "fun main() {\\n    println(\\\"Hello from JARVIS!\\\")\\n}\\n",
-            "Python starter" to "def main():\\n    print(\\\"Hello from JARVIS!\\\")\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\\n",
-            "HTML page" to "<!doctype html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"utf-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n  <title>New page</title>\\n</head>\\n<body>\\n  <h1>Hello from JARVIS</h1>\\n</body>\\n</html>\\n",
-            "README" to "# Project\\n\\n## Overview\\nDescribe your project here.\\n\\n## Setup\\nAdd setup instructions.\\n"
+            "Kotlin starter" to """fun main() {
+    println("Hello from JARVIS!")
+}
+""",
+            "Python starter" to """def main():
+    print("Hello from JARVIS!")
+
+if __name__ == "__main__":
+    main()
+""",
+            "HTML page" to """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New page</title>
+</head>
+<body>
+  <h1>Hello from JARVIS</h1>
+</body>
+</html>
+""",
+            "README" to """# Project
+
+## Overview
+Describe your project here.
+
+## Setup
+Add setup instructions.
+"""
         )
         AlertDialog(
             onDismissRequest = { showTemplates = false },
@@ -546,7 +572,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showTemplates = false }) { Text("Close") },
+            confirmButton = { TextButton(onClick = { showTemplates = false }) { Text("Close") } },
             containerColor = Panel
         )
     }
