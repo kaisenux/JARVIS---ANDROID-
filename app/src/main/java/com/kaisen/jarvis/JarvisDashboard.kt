@@ -87,7 +87,7 @@ internal fun JarvisDashboard(
                 Text("Your workspace is ready.", color = DashMuted, fontSize = 12.sp)
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().height(218.dp), contentAlignment = Alignment.Center) {
-                    OrbVisual(Modifier.size(205.dp), pulse)
+                    HologramVisual(Modifier.size(205.dp), pulse)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("J", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Light)
                         Text("JARVIS CORE", color = DashCyan, fontSize = 8.sp, letterSpacing = 2.sp)
@@ -113,6 +113,8 @@ internal fun JarvisDashboard(
                 QuickAction("Design Lab", "Create interfaces", Icons.Default.AutoAwesome, Modifier.weight(1f)) { onNavigate(2) }
                 QuickAction("Plugins", "Extend JARVIS", Icons.Default.Extension, Modifier.weight(1f)) { onNavigate(4) }
             }
+            Spacer(Modifier.height(10.dp))
+            QuickAction("Live Vision", "Camera + object recognition", Icons.Default.Visibility, Modifier.fillMaxWidth()) { onNavigate(5) }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,6 +174,40 @@ internal fun JarvisDashboard(
         }
         item {
             Text("CREATED BY KAISEN  •  JARVIS ANDROID", color = Color(0xFF49657A), fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun HologramVisual(modifier: Modifier, pulse: Float) {
+    Canvas(modifier) {
+        val cx = center.x
+        val cy = center.y
+        val scale = size.minDimension / 205f * pulse
+        val cyan = DashBlue.copy(alpha = .9f)
+        val glow = DashCyan.copy(alpha = .20f)
+        drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), Offset(cx, cy), 100f * scale), 100f * scale, Offset(cx, cy))
+        for (i in 0..3) {
+            drawCircle(DashBlue.copy(alpha = .22f - i * .035f), (76f + i * 7f) * scale, Offset(cx, cy + 8f * scale), style = Stroke(width = 1.dp.toPx()))
+        }
+        val head = androidx.compose.ui.geometry.Rect(cx - 35f * scale, cy - 76f * scale, cx + 35f * scale, cy + 10f * scale)
+        drawOval(cyan, head, style = Stroke(width = 2.dp.toPx()))
+        drawOval(DashCyan.copy(alpha = .22f), androidx.compose.ui.geometry.Rect(cx - 29f * scale, cy - 69f * scale, cx + 29f * scale, cy + 4f * scale), style = Stroke(width = 1.dp.toPx()))
+        drawLine(DashCyan, Offset(cx - 13f * scale, cy - 26f * scale), Offset(cx - 4f * scale, cy - 26f * scale), 2.dp.toPx())
+        drawLine(DashCyan, Offset(cx + 4f * scale, cy - 26f * scale), Offset(cx + 13f * scale, cy - 26f * scale), 2.dp.toPx())
+        drawLine(DashCyan.copy(alpha = .75f), Offset(cx - 8f * scale, cy - 5f * scale), Offset(cx + 8f * scale, cy - 5f * scale), 1.5.dp.toPx())
+        drawLine(DashBlue, Offset(cx - 14f * scale, cy + 10f * scale), Offset(cx - 14f * scale, cy + 29f * scale), 3.dp.toPx())
+        drawLine(DashBlue, Offset(cx + 14f * scale, cy + 10f * scale), Offset(cx + 14f * scale, cy + 29f * scale), 3.dp.toPx())
+        drawArc(cyan, 205f, 130f, false, androidx.compose.ui.geometry.Rect(cx - 82f * scale, cy + 3f * scale, cx + 82f * scale, cy + 112f * scale), style = Stroke(width = 3.dp.toPx()))
+        drawArc(DashCyan.copy(alpha = .45f), 210f, 120f, false, androidx.compose.ui.geometry.Rect(cx - 65f * scale, cy + 15f * scale, cx + 65f * scale, cy + 102f * scale), style = Stroke(width = 1.dp.toPx()))
+        for (i in -4..4) {
+            val y = cy + i * 8f * scale
+            drawLine(DashCyan.copy(alpha = .13f), Offset(cx - 31f * scale, y), Offset(cx + 31f * scale, y), 1.dp.toPx())
+        }
+        for (i in 0..23) {
+            val angle = Math.toRadians(i * 15.0)
+            val radius = (87f + (i % 3) * 5f) * scale
+            drawCircle(DashCyan.copy(alpha = .5f), (1f + (i % 2)) * scale, Offset(cx + kotlin.math.cos(angle).toFloat() * radius, cy + kotlin.math.sin(angle).toFloat() * radius))
         }
     }
 }
