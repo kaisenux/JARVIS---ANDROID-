@@ -89,3 +89,20 @@ The Plugin Center now has an API Plugin Runtime panel. It accepts only HTTPS end
 Each request requires the plugin's local `network.request` grant and a separate confirmation showing the endpoint and method. Responses are capped at 64 KB and displayed with a bounded preview. The app does not execute downloaded scripts or arbitrary plugin binaries.
 
 This is a generic HTTPS API connector, not a universal importer for every vendor's plugin format. MCP servers may require stdio, streaming transports, OAuth, or vendor-specific handshakes; Claude and ChatGPT tool definitions still need provider-specific adapters and credentials. Those direct integrations are not included merely by importing a normalized tool schema.
+
+
+## Remote MCP Streamable HTTP
+
+The Plugin Center includes an MCP connection panel. It supports remote MCP servers using Streamable HTTP over HTTPS. It performs `initialize`, sends `notifications/initialized`, discovers `tools/list`, and can invoke `tools/call`. JSON and SSE response bodies are supported. Session IDs and negotiated protocol versions are retained for each request sequence. Server bearer tokens are encrypted using the Android Keystore credential vault.
+
+Each manual tool call requires a visible approval dialog. The dialog identifies the server, endpoint and tool; the server receives the supplied JSON arguments and may perform external actions. The client caps discovered tools, argument sizes and response sizes. It rejects HTTP, local hostnames, IP-literal endpoints and non-standard ports. Local stdio MCP servers are intentionally unsupported on Android.
+
+## AI provider tool-calling adapters
+
+`ProviderToolAdapters.kt` contains native adapters for:
+- OpenAI Chat Completions and compatible HTTPS endpoints using the `tools` / `tool_calls` format.
+- Anthropic Claude Messages API using `tools`, `tool_use` and `tool_result` blocks.
+
+Both adapters convert normalized JARVIS tools to the provider's native schema and parse model-requested tool calls. The shared orchestrator limits execution to five rounds and six calls per round, validates tool arguments against the declared JSON schema subset, and requires a caller-supplied approval callback before the supplied executor is invoked. Provider credentials are passed at invocation time and are not embedded in the app.
+
+These are provider protocol/runtime components; they do not automatically configure provider accounts or credentials, and the existing Assistant screen still uses its current OpenAI-compatible chat-only path. Wiring provider selection and the approval callback into the Assistant UI remains a separate integration step. This distinction prevents describing the assistant as already autonomously invoking MCP tools.
