@@ -18,13 +18,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
-import com.google.firebase.FirebaseApp
-import com.firebase.ui.auth.FirebaseAuthUI
-import com.firebase.ui.auth.configuration.authUIConfiguration
-import com.firebase.ui.auth.configuration.auth_provider.AuthProvider
-import com.firebase.ui.auth.configuration.theme.AuthUITheme
-import com.firebase.ui.auth.ui.screens.FirebaseAuthScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -611,7 +604,6 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
     var noteTitle by remember { mutableStateOf("") }
     var noteDetail by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    val signOutScope = rememberCoroutineScope()
 
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Settings", "Privacy, learning and application details") }
