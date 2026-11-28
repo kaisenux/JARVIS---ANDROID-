@@ -64,8 +64,15 @@ private class AStore(context: Context) {
     )
     fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
 
+    fun paidApiEnabled(): Boolean = prefs.getBoolean("paid_api_enabled", false)
+
+    fun setPaidApiEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("paid_api_enabled", enabled).apply()
+    }
+
     @Synchronized
     fun reserveApiCall() {
+        require(paidApiEnabled()) { "Paid API usage is OFF. Enable it in JARVIS only if you accept provider charges." }
         val today = java.time.LocalDate.now().toString()
         val savedDay = prefs.getString("api_usage_day", "") ?: ""
         val used = if (savedDay == today) prefs.getInt("api_usage_calls", 0) else 0
@@ -255,6 +262,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     }
     var busy by remember { mutableStateOf(false) }
     var apiCallsToday by remember { mutableIntStateOf(store.apiCallsToday()) }
+    var paidApiEnabled by remember { mutableStateOf(store.paidApiEnabled()) }
     var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
     val toolPrefs = remember(context) { context.getSharedPreferences("jarvis_assistant_tools", Context.MODE_PRIVATE) }
@@ -304,6 +312,16 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             }
             TextButton(onClick = { history = emptyList(); historyStore.clear(activeConversationId); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear", color = AAccent, fontSize = 11.sp) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Paid AI API requests", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (paidApiEnabled) "Enabled — requests may be billed; daily limit is 10." else "Disabled — JARVIS will not send paid AI requests.", color = AMuted, fontSize = 10.sp)
+            }
+            Switch(checked = paidApiEnabled, onCheckedChange = {
+                paidApiEnabled = it
+                store.setPaidApiEnabled(it)
+            })
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -451,7 +469,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                             TextButton(
                                 onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.anthropic.com/settings/keys"))) } }
                             ) { Text("Open Anthropic Console keys") }
-                            Text("API usage may incur charges. JARVIS defaults to a low-cost model, limits replies to 256 output tokens, keeps recent chat context and stops after 10 API calls per local day. Tool rounds count separately. Ask a parent or guardian to review provider requirements and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
+                            Text("Paid API usage is OFF by default. Turning it on can incur provider charges. JARVIS defaults to a low-cost model, limits replies to 256 output tokens, keeps recent chat context and stops after 10 API calls per local day. Tool rounds count separately. Ask a parent or guardian to review provider requirements and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
                         }
                     }
                     Text("Provider", color = Color.White, fontSize = 12.sp)
