@@ -106,3 +106,12 @@ Each manual tool call requires a visible approval dialog. The dialog identifies 
 Both adapters convert normalized JARVIS tools to the provider's native schema and parse model-requested tool calls. The shared orchestrator limits execution to five rounds and six calls per round, validates tool arguments against the declared JSON schema subset, and requires a caller-supplied approval callback before the supplied executor is invoked. Provider credentials are passed at invocation time and are not embedded in the app.
 
 These are provider protocol/runtime components; they do not automatically configure provider accounts or credentials, and the existing Assistant screen still uses its current OpenAI-compatible chat-only path. Wiring provider selection and the approval callback into the Assistant UI remains a separate integration step. This distinction prevents describing the assistant as already autonomously invoking MCP tools.
+
+
+## Assistant integration
+
+The Assistant screen now offers an explicit **Allow connected tools** switch. When enabled, JARVIS discovers tools from saved MCP servers and includes only API connectors whose `network.request` permission is granted. Tool names are namespaced to avoid collisions. The user sees a confirmation dialog for each model-requested tool call and can approve once or deny it. Tool arguments are checked against the imported schema subset before execution. The provider tool loop is bounded to five rounds and six tool calls per round.
+
+Provider settings include OpenAI-compatible Chat Completions and the official Anthropic Claude Messages API. Claude requests use the Anthropic API key header and native Messages tool protocol; OpenAI-compatible requests use native Chat Completions function calling. The assistant continues to use the ordinary chat-only request path when connected tools are switched off for OpenAI-compatible providers.
+
+The API connector execution currently supports the configured Bearer, X-API-Key, or no-auth mode. The provider tool loop does not run arbitrary custom code. Custom plugin support is declarative HTTPS API actions only; downloaded executable code is not loaded into the app process.
