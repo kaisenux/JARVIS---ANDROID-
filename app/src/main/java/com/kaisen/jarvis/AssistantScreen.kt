@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -43,13 +44,22 @@ import javax.crypto.spec.GCMParameterSpec
 private val APanel = Color(0xFF121722)
 private val AAccent = Color(0xFF91A7FF)
 private val AMuted = Color(0xFF9AA4B5)
-private data class AConfig(val endpoint: String, val model: String)
+private data class AConfig(val endpoint: String, val model: String, val provider: String = "openai")
 private data class AMessage(val role: String, val content: String)
+private data class ToolApprovalUi(
+    val call: ProviderToolCall,
+    val tool: NormalizedExternalTool,
+    val deferred: CompletableDeferred<Boolean>
+)
 
 private class AStore(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_provider_config", Context.MODE_PRIVATE)
     private val alias = "jarvis_provider_key_v1"
-    fun config() = AConfig(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1", prefs.getString("model", "") ?: "")
+    fun config() = AConfig(
+        prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1",
+        prefs.getString("model", "") ?: "",
+        prefs.getString("provider", "openai") ?: "openai"
+    )
     fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -60,11 +70,11 @@ private class AStore(context: Context) {
             .setRandomizedEncryptionRequired(true).build())
         return gen.generateKey()
     }
-    fun save(endpoint: String, model: String, secret: String) {
+    fun save(endpoint: String, model: String, secret: String, provider: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val encrypted = cipher.doFinal(secret.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString("endpoint", endpoint).putString("model", model)
+        prefs.edit().putString("endpoint", endpoint).putString("model", model).putString("provider", provider)
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
@@ -227,6 +237,9 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     var busy by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
+    val toolPrefs = remember(context) { context.getSharedPreferences("jarvis_assistant_tools", Context.MODE_PRIVATE) }
+    var toolsEnabled by remember { mutableStateOf(toolPrefs.getBoolean("enabled", false)) }
+    var pendingToolApproval by remember { mutableStateOf<ToolApprovalUi?>(null) }
 
     Column(modifier.fillMaxSize().background(Color(0xFF080A0F)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -271,6 +284,16 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             TextButton(onClick = { history = emptyList(); historyStore.clear(activeConversationId); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear", color = AAccent, fontSize = 11.sp) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Allow connected tools", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("MCP and approved API plugins; each model-requested action needs approval.", color = AMuted, fontSize = 10.sp)
+            }
+            Switch(checked = toolsEnabled, onCheckedChange = {
+                toolsEnabled = it
+                toolPrefs.edit().putBoolean("enabled", it).apply()
+            })
+        }
         if (!connected) {
             Card(colors = CardDefaults.cardColors(containerColor = APanel)) {
                 Column(Modifier.padding(15.dp)) {
@@ -312,18 +335,75 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { AClient.send(cfg, store.secret(), next) } }
+                    val result = runCatching {
+                        val key = store.secret()
+                        if (cfg.provider == "claude" || toolsEnabled) {
+                            val executable = if (toolsEnabled) loadAssistantExecutableTools(context) else emptyList()
+                            val adapter: ProviderToolAdapter = if (cfg.provider == "claude") {
+                                ClaudeToolAdapter()
+                            } else {
+                                OpenAiToolAdapter(cfg.endpoint)
+                            }
+                            val messages = next.takeLast(16).map { ProviderToolMessage(it.role, it.content) }
+                            if (toolsEnabled) {
+                                val byName = executable.associateBy { it.definition.name }
+                                ProviderToolOrchestrator.run(
+                                    adapter, cfg.model, key, messages, executable.map { it.definition },
+                                    approve = { call, tool ->
+                                        val deferred = CompletableDeferred<Boolean>()
+                                        pendingToolApproval = ToolApprovalUi(call, tool, deferred)
+                                        val approved = deferred.await()
+                                        pendingToolApproval = null
+                                        approved
+                                    },
+                                    execute = { call, tool ->
+                                        val item = byName[tool.name] ?: error("Tool is no longer available.")
+                                        item.execute(call.argumentsJson)
+                                    }
+                                )
+                            } else {
+                                adapter.complete(cfg.model, key, messages, emptyList()).text
+                            }
+                        } else {
+                            withContext(Dispatchers.IO) { AClient.send(cfg, key, next) }
+                        }
+                    }
                     result.onSuccess { history = history + AMessage("assistant", it) }
                         .onFailure { requestError = it.message ?: "Provider request failed." }
+                    pendingToolApproval?.deferred?.complete(false)
+                    pendingToolApproval = null
                     busy = false
                 }
             }) { Icon(Icons.Default.Send, "Send", tint = AAccent) }
         }
     }
 
+    pendingToolApproval?.let { approval ->
+        AlertDialog(
+            onDismissRequest = { approval.deferred.complete(false); pendingToolApproval = null },
+            title = { Text("Approve AI tool call?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Tool: ${approval.tool.name}", fontWeight = FontWeight.SemiBold)
+                    Text(approval.tool.description, color = AMuted, fontSize = 11.sp)
+                    Text("Arguments: ${approval.call.argumentsJson.take(1_200)}", color = AMuted, fontSize = 10.sp)
+                    Text("This tool may send data to an external service or perform an action. Approve only if you trust it.", color = Color(0xFFFFC48A), fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { approval.deferred.complete(true); pendingToolApproval = null }) { Text("Approve once") }
+            },
+            dismissButton = {
+                TextButton(onClick = { approval.deferred.complete(false); pendingToolApproval = null }) { Text("Deny") }
+            },
+            containerColor = APanel
+        )
+    }
+
     if (settings) {
         var endpoint by remember(cfg) { mutableStateOf(cfg.endpoint) }
         var model by remember(cfg) { mutableStateOf(cfg.model) }
+        var provider by remember(cfg) { mutableStateOf(cfg.provider) }
         var secret by remember { mutableStateOf("") }
         var validation by remember { mutableStateOf("") }
         AlertDialog(
@@ -331,7 +411,16 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             title = { Text("Provider settings") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(endpoint, { endpoint = it }, label = { Text("HTTPS base URL") }, singleLine = true)
+                    Text("Provider", color = Color.White, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = provider == "openai", onClick = { provider = "openai" }, label = { Text("OpenAI-compatible") })
+                        FilterChip(selected = provider == "claude", onClick = { provider = "claude" }, label = { Text("Claude") })
+                    }
+                    if (provider == "openai") {
+                        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("HTTPS base URL") }, singleLine = true)
+                    } else {
+                        Text("Claude uses the official Anthropic Messages API endpoint.", color = AMuted, fontSize = 10.sp)
+                    }
                     OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true)
                     OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New API key (blank keeps current)" else "API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
                     Text("Your key is encrypted with Android Keystore and sent only to the configured provider. Never paste it into chat.", color = AMuted, fontSize = 10.sp)
@@ -341,10 +430,10 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = {
                     runCatching {
-                        val safe = AClient.endpoint(endpoint)
+                        val safe = if (provider == "claude") "https://api.openai.com/v1" else AClient.endpoint(endpoint)
                         require(model.isNotBlank()) { "Model ID is required." }
                         val finalSecret = secret.ifBlank { if (connected) store.secret() else error("API key is required.") }
-                        store.save(safe, model.trim(), finalSecret)
+                        store.save(safe, model.trim(), finalSecret, provider)
                         cfg = store.config(); connected = true; settings = false; validation = ""
                     }.onFailure { validation = it.message ?: "Invalid settings." }
                 }) { Text("Save") }
