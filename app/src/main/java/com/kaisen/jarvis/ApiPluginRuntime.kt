@@ -93,10 +93,9 @@ object ApiPluginManifestParser {
 
     private fun validatePath(path: String) {
         require(path.startsWith("/") && !path.startsWith("//")) { "Action paths must be absolute paths on the configured host." }
-        require(!path.contains("..") && !path.contains("\\") && !path.contains("?") && !path.contains("#")) {
-            "Action path contains unsupported characters."
-        }
         require(path.length <= 512) { "Action path is too long." }
+        require(path.matches(Regex("/[A-Za-z0-9._~/-]*"))) { "Action path contains unsupported or encoded characters." }
+        require(path.split("/").none { it == "." || it == ".." }) { "Action path contains traversal segments." }
     }
 }
 
