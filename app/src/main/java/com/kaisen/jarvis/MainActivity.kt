@@ -76,6 +76,7 @@ private fun JarvisApp(store: ProjectStore) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var projects by remember { mutableStateOf(store.load()) }
     var showCreate by remember { mutableStateOf(false) }
+    var activeProject by remember { mutableStateOf<JarvisProject?>(null) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Accent, background = Ink, surface = Panel,
@@ -110,9 +111,9 @@ private fun JarvisApp(store: ProjectStore) {
                 }
             ) { padding ->
                 when (selectedTab) {
-                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true })
-                    1 -> DesignScreen(Modifier.padding(padding))
-                    2 -> CodeScreen(Modifier.padding(padding))
+                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true }) { project ->\n                        activeProject = project\n                        selectedTab = if (project.type == "Design") 1 else 2\n                    }
+                    1 -> DesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
+                    2 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     3 -> PluginsScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
                 }
@@ -141,7 +142,7 @@ private fun PageHeader(title: String, subtitle: String) {
 }
 
 @Composable
-private fun HomeScreen(projects: List<JarvisProject>, modifier: Modifier, onCreate: () -> Unit) {
+private fun HomeScreen(projects: List<JarvisProject>, modifier: Modifier, onCreate: () -> Unit, onOpenProject: (JarvisProject) -> Unit) {
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Spacer(Modifier.height(18.dp))
@@ -177,7 +178,7 @@ private fun HomeScreen(projects: List<JarvisProject>, modifier: Modifier, onCrea
         } else {
             items(projects, key = { it.id }) { project ->
                 Row(
-                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(15.dp),
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).clickable { onOpenProject(project) }.padding(15.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(if (project.type == "Design") Icons.Default.Palette else Icons.Default.Code, null, tint = Accent)
@@ -223,9 +224,9 @@ private fun CreateProjectDialog(onDismiss: () -> Unit, onCreate: (String, String
 }
 
 @Composable
-private fun DesignScreen(modifier: Modifier = Modifier) {
+private fun DesignScreen(modifier: Modifier = Modifier, projectKey: String? = null, projectName: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("jarvis_designs", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.getSharedPreferences("jarvis_designs_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
     var drafts by remember {
         mutableStateOf(runCatching {
             val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
@@ -243,7 +244,7 @@ private fun DesignScreen(modifier: Modifier = Modifier) {
         drafts = next
     }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PageHeader("Design Studio", "Create and manage persistent design briefs")
+        PageHeader("Design Studio", projectName?.let { "Project: $it" } ?: "Create and manage persistent design briefs")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 selectedId = null
@@ -312,9 +313,9 @@ private fun DesignScreen(modifier: Modifier = Modifier) {
     }
 }
 @Composable
-private fun CodeScreen(modifier: Modifier = Modifier) {
+private fun CodeScreen(modifier: Modifier = Modifier, projectKey: String? = null, projectName: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("jarvis_code_files", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.getSharedPreferences("jarvis_code_files_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
     data class CodeFile(val id: String, val name: String, val content: String, val updated: Long)
     fun readFiles(): List<CodeFile> = runCatching {
         val array = JSONArray(prefs.getString("files", "[]") ?: "[]")
@@ -360,7 +361,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
         files = next
     }
     Column(modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PageHeader("Code Workspace", "Edit local drafts or files in a folder you choose")
+        PageHeader("Code Workspace", projectName?.let { "Project: $it • Edit local or connected files" } ?: "Edit local drafts or files in a folder you choose")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(5.dp)); Text("Choose folder")
