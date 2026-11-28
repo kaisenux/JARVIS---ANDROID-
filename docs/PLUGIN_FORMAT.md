@@ -53,3 +53,39 @@ The first adapter contract is defined in `PluginRuntime.kt`:
 - `ExternalToolNormalizer` validates a common representation for MCP, Claude-derived, ChatGPT-derived and custom tool descriptions.
 
 This is an adapter foundation only. No remote MCP connection, Claude API adapter, ChatGPT API adapter, third-party code loader, plugin execution UI or credential flow is enabled yet. Normalizing an external tool definition does not connect to its provider, authorize it, or execute it. Third-party code must not be loaded into the main Android process.
+
+
+## Executable HTTPS API connector manifest (API v1)
+
+A separate declarative manifest can define a small set of HTTPS actions. Example:
+
+```json
+{
+  "id": "example.notes",
+  "name": "Example Notes API",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "baseUrl": "https://api.example.com/v1",
+  "permissions": ["network.request"],
+  "actions": [
+    {
+      "name": "listNotes",
+      "description": "List notes",
+      "method": "GET",
+      "path": "/notes"
+    },
+    {
+      "name": "createNote",
+      "description": "Create a note",
+      "method": "POST",
+      "path": "/notes"
+    }
+  ]
+}
+```
+
+The Plugin Center now has an API Plugin Runtime panel. It accepts only HTTPS endpoints, standard HTTPS port, hostnames rather than IP literals, GET/POST actions, same-host relative paths and bounded JSON. Redirects are disabled. API credentials are encrypted at rest with an Android Keystore AES-GCM key and can be removed with the plugin. Supported credential modes are Bearer and X-API-Key; public endpoints may use no credential.
+
+Each request requires the plugin's local `network.request` grant and a separate confirmation showing the endpoint and method. Responses are capped at 64 KB and displayed with a bounded preview. The app does not execute downloaded scripts or arbitrary plugin binaries.
+
+This is a generic HTTPS API connector, not a universal importer for every vendor's plugin format. MCP servers may require stdio, streaming transports, OAuth, or vendor-specific handshakes; Claude and ChatGPT tool definitions still need provider-specific adapters and credentials. Those direct integrations are not included merely by importing a normalized tool schema.
