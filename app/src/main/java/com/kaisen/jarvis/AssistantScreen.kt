@@ -121,21 +121,63 @@ private object AClient {
 }
 
 
+private data class AConversation(val id: String, val title: String, val updated: Long)
+
 private class AHistoryStore(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_chat_history", Context.MODE_PRIVATE)
-    fun load(): List<AMessage> = runCatching {
-        val array = JSONArray(prefs.getString("messages", "[]") ?: "[]")
+
+    fun list(): List<AConversation> = runCatching {
+        val array = JSONArray(prefs.getString("conversations", "[]") ?: "[]")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            AConversation(item.getString("id"), item.optString("title", "Chat"), item.optLong("updated"))
+        }.sortedByDescending { it.updated }
+    }.getOrDefault(emptyList())
+
+    private fun saveList(items: List<AConversation>) {
+        val array = JSONArray()
+        items.forEach { array.put(JSONObject().put("id", it.id).put("title", it.title).put("updated", it.updated)) }
+        prefs.edit().putString("conversations", array.toString()).apply()
+    }
+
+    fun ensureDefault(): String {
+        list().firstOrNull()?.let { return it.id }
+        val id = "chat_" + java.util.UUID.randomUUID().toString()
+        val legacy = prefs.getString("messages", null)
+        if (!legacy.isNullOrBlank()) prefs.edit().putString("messages_" + id, legacy).remove("messages").apply()
+        saveList(listOf(AConversation(id, "Chat 1", System.currentTimeMillis())))
+        return id
+    }
+
+    fun create(): String {
+        val id = "chat_" + java.util.UUID.randomUUID().toString()
+        saveList(listOf(AConversation(id, "New chat", System.currentTimeMillis())) + list())
+        return id
+    }
+
+    fun load(id: String): List<AMessage> = runCatching {
+        val array = JSONArray(prefs.getString("messages_" + id, "[]") ?: "[]")
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
             AMessage(item.getString("role"), item.getString("content"))
         }.takeLast(80)
     }.getOrDefault(emptyList())
-    fun save(messages: List<AMessage>) {
+
+    fun save(id: String, messages: List<AMessage>) {
         val array = JSONArray()
         messages.takeLast(80).forEach { array.put(JSONObject().put("role", it.role).put("content", it.content.take(12000))) }
-        prefs.edit().putString("messages", array.toString()).apply()
+        val title = messages.firstOrNull { it.role == "user" }?.content?.take(36)?.ifBlank { "New chat" } ?: "New chat"
+        prefs.edit().putString("messages_" + id, array.toString()).apply()
+        val current = list().filterNot { it.id == id }
+        saveList(listOf(AConversation(id, title, System.currentTimeMillis())) + current)
     }
-    fun clear() { prefs.edit().remove("messages").apply() }
+
+    fun clear(id: String) { prefs.edit().remove("messages_" + id).apply() }
+
+    fun delete(id: String) {
+        prefs.edit().remove("messages_" + id).apply()
+        saveList(list().filterNot { it.id == id })
+    }
 }
 
 @Composable
@@ -144,6 +186,10 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     val store = remember(context) { AStore(context) }
     val historyStore = remember(context) { AHistoryStore(context) }
     val voiceStore = remember(context) { VoicePreferenceStore(context) }
+    val initialConversationId = remember(context) { historyStore.ensureDefault() }
+    var activeConversationId by remember { mutableStateOf(initialConversationId) }
+    var conversations by remember { mutableStateOf(historyStore.list()) }
+    var showConversations by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var speechError by remember { mutableStateOf("") }
     var ttsReady by remember { mutableStateOf(false) }
@@ -173,8 +219,11 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     }
     var cfg by remember { mutableStateOf(store.config()) }
     var connected by remember { mutableStateOf(store.hasKey()) }
-    var history by remember { mutableStateOf(historyStore.load()) }
-    LaunchedEffect(history) { historyStore.save(history) }
+    var history by remember(activeConversationId) { mutableStateOf(historyStore.load(activeConversationId)) }
+    LaunchedEffect(history, activeConversationId) {
+        historyStore.save(activeConversationId, history)
+        conversations = historyStore.list()
+    }
     var busy by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
@@ -185,7 +234,41 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(if (connected) "Provider: ${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
             }
-            TextButton(onClick = { history = emptyList(); historyStore.clear(); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear chat", color = AAccent, fontSize = 11.sp) }
+            Box {
+                TextButton(onClick = { showConversations = true }) {
+                    Icon(Icons.Default.Forum, null, tint = AAccent)
+                    Text("Chats", color = AAccent, fontSize = 11.sp)
+                }
+                DropdownMenu(expanded = showConversations, onDismissRequest = { showConversations = false }) {
+                    DropdownMenuItem(text = { Text("+ New chat") }, onClick = {
+                        activeConversationId = historyStore.create()
+                        conversations = historyStore.list()
+                        history = emptyList()
+                        showConversations = false
+                    })
+                    conversations.forEach { conversation ->
+                        DropdownMenuItem(
+                            text = { Text(conversation.title.ifBlank { "Chat" }, maxLines = 1) },
+                            onClick = {
+                                activeConversationId = conversation.id
+                                history = historyStore.load(conversation.id)
+                                showConversations = false
+                            },
+                            leadingIcon = { if (conversation.id == activeConversationId) Icon(Icons.Default.Check, null) }
+                        )
+                    }
+                    if (conversations.size > 1) {
+                        DropdownMenuItem(text = { Text("Delete current chat") }, onClick = {
+                            historyStore.delete(activeConversationId)
+                            activeConversationId = historyStore.ensureDefault()
+                            conversations = historyStore.list()
+                            history = historyStore.load(activeConversationId)
+                            showConversations = false
+                        }, leadingIcon = { Icon(Icons.Default.DeleteOutline, null) })
+                    }
+                }
+            }
+            TextButton(onClick = { history = emptyList(); historyStore.clear(activeConversationId); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear", color = AAccent, fontSize = 11.sp) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
         }
         if (!connected) {
@@ -269,7 +352,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             dismissButton = {
                 Row {
                     if (connected) TextButton(onClick = {
-                        store.clear(); connected = false; cfg = store.config(); history = emptyList(); historyStore.clear(); settings = false
+                        store.clear(); connected = false; cfg = store.config(); history = emptyList(); historyStore.clear(activeConversationId); settings = false
                     }) { Text("Remove key") }
                     TextButton(onClick = { if (connected) settings = false }) { Text("Cancel") }
                 }
