@@ -22,7 +22,8 @@
 | runtime | Filesystem tools, command isolation and tests | Named-file tools implemented; shell/runtime isolation pending |
 | plugins | Manifest parsing, compatibility and permission grants | Metadata import only |
 | memory | User-approved memory and project knowledge | Manual opt-in notes implemented; automatic learning pending |
-| security | Owner authentication, secret storage and audit events | Baseline policy only; secure owner service pending |
+| security | Owner authentication, secret storage and audit events | Policy baseline only; trusted owner service pending |
+| self-edit | Reviewable changes to JARVIS source in an owner-selected source folder | Policy and approval rules implemented; editor/build workflow pending |
 
 ## Engineering rules
 
@@ -33,10 +34,17 @@
 5. Never execute arbitrary downloaded plugin code inside the main app process.
 6. Add unit and integration tests for every security-sensitive boundary.
 7. Mark a capability complete only after automated and device-level tests pass.
+8. Self-editing must use an owner-selected source folder, a separate proposed diff, explicit approval, and a rebuild; it must never patch the running APK.
 
 ## Current workspace tool boundary
 
 `WorkspaceToolExecutor` supports read, write and delete for a single file name in the user-selected document tree. It does not accept arbitrary filesystem paths, recurse into subfolders, execute shell commands or make network requests. Reads require `project.read`; writes require `project.write` plus an approval for the operation ID; deletes require `project.delete` plus explicit approval.
+
+## Self-modification boundary
+
+`SelfModificationPolicy` requires both Developer Mode and an authenticated owner context. It permits source inspection and change proposals, but applying a change, building an update, or changing a security boundary requires explicit approval tied to the exact request ID. It rejects absolute paths, traversal segments and unsupported file types. The policy is not authentication: the booleans must eventually be supplied by a trusted owner-authentication and server-side authorization service.
+
+The current app does not yet contain a complete self-editing agent, diff/review screen, isolated build runner or trusted owner-authentication service. Editing the app's source changes files in the selected source checkout; a successful rebuild and user-approved installation are required to update the installed app.
 
 ## Planned agent execution model
 
