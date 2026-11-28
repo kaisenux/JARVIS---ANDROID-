@@ -89,6 +89,7 @@ private fun JarvisApp(store: ProjectStore) {
                     NavigationBar(containerColor = Panel, contentColor = Muted) {
                         val items = listOf(
                             "Home" to Icons.Default.Dashboard,
+                            "Assistant" to Icons.Default.Chat,
                             "Design" to Icons.Default.AutoAwesome,
                             "Code" to Icons.Default.Code,
                             "Plugins" to Icons.Default.Extension,
@@ -113,11 +114,12 @@ private fun JarvisApp(store: ProjectStore) {
                 when (selectedTab) {
                     0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true }) { project ->
                         activeProject = project
-                        selectedTab = if (project.type == "Design") 1 else 2
+                        selectedTab = if (project.type == "Design") 2 else 3
                     }
-                    1 -> DesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
-                    2 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
-                    3 -> PluginsScreen(Modifier.padding(padding))
+                    1 -> AssistantScreen(Modifier.padding(padding))
+                    2 -> DesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
+                    3 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
+                    4 -> PluginsScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
                 }
             }
