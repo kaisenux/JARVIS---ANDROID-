@@ -398,7 +398,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
         }.getOrDefault(emptyList()))
     }
     var status by remember { mutableStateOf("No plugin manifest imported.") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var importError by remember { mutableStateOf<String?>(null) }
     val importManifest = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -428,8 +428,8 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
                 manifests = next
                 "Imported metadata for $name. It is not executable or enabled."
             }
-            result.onSuccess { status = it; error = null }
-                .onFailure { error = it.message ?: "Invalid plugin manifest" }
+            result.onSuccess { status = it; importError = null }
+                .onFailure { importError = it.message ?: "Invalid plugin manifest" }
         }
     }
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -442,7 +442,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
                 Text("Import plugin manifest")
             }
             Text(status, color = Good, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
-            error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp)) }
+            importError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp)) }
         }
         item { SectionLabel("IMPORTED MANIFESTS (${manifests.size})") }
         if (manifests.isEmpty()) {
