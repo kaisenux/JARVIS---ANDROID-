@@ -130,7 +130,42 @@ object ExternalToolNormalizer {
         if (tool.description.isBlank() || tool.description.length > 1_000) return false
         if (tool.inputSchemaJson.isBlank() || tool.inputSchemaJson.length > 16_000) return false
         return runCatching {
-            org.json.JSONObject(tool.inputSchemaJson)
-        }.isSuccess
+            val schema = org.json.JSONObject(tool.inputSchemaJson)
+            schema.optString("type", "object") == "object"
+        }.getOrDefault(false)
     }
+
+    fun validateArguments(tool: NormalizedExternalTool, argumentsJson: String): Boolean = runCatching {
+        if (!validate(tool) || argumentsJson.length > 32_000) return false
+        val schema = org.json.JSONObject(tool.inputSchemaJson)
+        val args = org.json.JSONObject(argumentsJson)
+        val properties = schema.optJSONObject("properties") ?: org.json.JSONObject()
+        val required = schema.optJSONArray("required") ?: org.json.JSONArray()
+        for (i in 0 until required.length()) {
+            if (!args.has(required.optString(i))) return false
+        }
+        if (schema.optBoolean("additionalProperties").not() && schema.has("additionalProperties")) {
+            val keys = args.keys()
+            while (keys.hasNext()) if (!properties.has(keys.next())) return false
+        }
+        val keys = args.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val property = properties.optJSONObject(key) ?: continue
+            val type = property.optString("type")
+            val value = args.opt(key)
+            val valid = when (type) {
+                "string" -> value is String
+                "number" -> value is Number
+                "integer" -> value is Number && value.toString().toDoubleOrNull()?.let { it % 1.0 == 0.0 } == true
+                "boolean" -> value is Boolean
+                "object" -> value is org.json.JSONObject
+                "array" -> value is org.json.JSONArray
+                "null" -> value == org.json.JSONObject.NULL
+                else -> true
+            }
+            if (!valid) return false
+        }
+        true
+    }.getOrDefault(false)
 }
