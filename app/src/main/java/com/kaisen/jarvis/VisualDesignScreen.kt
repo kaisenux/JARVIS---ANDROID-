@@ -52,8 +52,9 @@ fun VisualDesignScreen(modifier:Modifier=Modifier,projectKey:String?=null,projec
    val item=CanvasItem(UUID.randomUUID().toString(),type.lowercase(),when(type){"Text"->"Your heading";"Button"->"Get started";else->"Content card"},.08f+(elements.size%3)*.08f,.08f+(elements.size%4)*.12f,0xFF28334A);save(elements+item);selected=item.id
   },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=5.dp)){Text("+ $type",fontSize=11.sp)}}}
   BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF1F3F8),RoundedCornerShape(14.dp)).padding(8.dp)){
-   Box(Modifier.fillMaxSize()){
-    elements.forEach{item->Box(Modifier.offset{IntOffset((item.x*constraints.maxWidth).roundToInt(),(item.y*constraints.maxHeight).roundToInt())}.widthIn(min=74.dp,max=190.dp)
+   val canvasConstraints = constraints
+  Box(Modifier.fillMaxSize()){
+    elements.forEach{item->Box(Modifier.offset{IntOffset((item.x*canvasConstraints.maxWidth).roundToInt(),(item.y*canvasConstraints.maxHeight).roundToInt())}.widthIn(min=74.dp,max=190.dp)
      .background(if(item.type=="text")Color.Transparent else Color(item.color),RoundedCornerShape(10.dp))
      .then(if(selected==item.id)Modifier.background(Color(0x223F70FF),RoundedCornerShape(10.dp))else Modifier)
      .pointerInput(item.id){detectDragGestures(onDragStart={selected=item.id},onDrag={change,drag->change.consume();elements=elements.map{e->if(e.id==item.id)e.copy(x=(e.x+drag.x/size.width.coerceAtLeast(1)).coerceIn(0f,.78f),y=(e.y+drag.y/size.height.coerceAtLeast(1)).coerceIn(0f,.88f))else e}},onDragEnd={save(elements)})}
