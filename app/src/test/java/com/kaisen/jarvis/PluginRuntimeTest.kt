@@ -18,10 +18,12 @@ class PluginRuntimeTest {
         assertEquals(
             PluginGate.ALLOW,
             PluginPermissionGate.evaluate(
-                descriptor, descriptor.requestedCapabilities,
+                descriptor,
                 setOf(PluginCapability.WORKSPACE_READ),
                 setOf(PluginCapability.WORKSPACE_READ),
-                "call-1", emptySet(), false
+                "call-1",
+                emptySet(),
+                false
             )
         )
     }
@@ -30,10 +32,12 @@ class PluginRuntimeTest {
         assertEquals(
             PluginGate.DENY,
             PluginPermissionGate.evaluate(
-                descriptor, descriptor.requestedCapabilities,
-                setOf(PluginCapability.WORKSPACE_READ),
+                descriptor,
                 setOf(PluginCapability.WORKSPACE_WRITE),
-                "call-1", emptySet(), true
+                setOf(PluginCapability.WORKSPACE_READ),
+                "call-1",
+                emptySet(),
+                true
             )
         )
     }
@@ -42,19 +46,23 @@ class PluginRuntimeTest {
         assertEquals(
             PluginGate.NEEDS_APPROVAL,
             PluginPermissionGate.evaluate(
-                descriptor, descriptor.requestedCapabilities,
-                descriptor.requestedCapabilities,
+                descriptor,
                 setOf(PluginCapability.WORKSPACE_WRITE),
-                "call-2", emptySet(), true
+                descriptor.requestedCapabilities,
+                "call-2",
+                emptySet(),
+                true
             )
         )
         assertEquals(
             PluginGate.ALLOW,
             PluginPermissionGate.evaluate(
-                descriptor, descriptor.requestedCapabilities,
-                descriptor.requestedCapabilities,
+                descriptor,
                 setOf(PluginCapability.WORKSPACE_WRITE),
-                "call-2", setOf("call-2"), true
+                descriptor.requestedCapabilities,
+                "call-2",
+                setOf("call-2"),
+                true
             )
         )
     }
