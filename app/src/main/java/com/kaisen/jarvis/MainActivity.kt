@@ -749,6 +749,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        item { VoiceStudioCard() }
         item { DeveloperStudioCard() }
         item { InfoCard("Developer mode", "Owner-only developer controls require secure account authentication and server-side authorization. They are not enabled in this build.") }
         item { InfoCard("Version", "JARVIS Android • 0.2.0-dev") }
