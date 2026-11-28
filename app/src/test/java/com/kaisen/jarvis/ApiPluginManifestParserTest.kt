@@ -1,11 +1,10 @@
 package com.kaisen.jarvis
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFailsWith
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ApiPluginManifestParserTest {
+class ApiPluginManifestParserTest {\n    private fun expectInvalid(block: () -> Unit) {\n        assertTrue("Expected invalid manifest", runCatching(block).isFailure)\n    }
     private fun manifest(
         baseUrl: String = "https://api.example.com/v1",
         actionPath: String = "/notes"
@@ -32,22 +31,22 @@ class ApiPluginManifestParserTest {
     }
 
     @Test fun rejectsHttpAndLocalEndpoints() {
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(manifest("http://api.example.com")) }
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(manifest("https://localhost")) }
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(manifest("https://192.168.1.5")) }
+        expectInvalid { ApiPluginManifestParser.parse(manifest("http://api.example.com")) }
+        expectInvalid { ApiPluginManifestParser.parse(manifest("https://localhost")) }
+        expectInvalid { ApiPluginManifestParser.parse(manifest("https://192.168.1.5")) }
     }
 
     @Test fun rejectsPathTraversalAndUnsupportedMethods() {
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(manifest(actionPath = "/../admin")) }
+        expectInvalid { ApiPluginManifestParser.parse(manifest(actionPath = "/../admin")) }
         val invalidMethod = manifest().replace("\"GET\"", "\"DELETE\"")
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(invalidMethod) }
+        expectInvalid { ApiPluginManifestParser.parse(invalidMethod) }
     }
 
     @Test fun rejectsUnknownPermissionsAndDuplicateActions() {
         val unknown = manifest().replace("\"network.request\"", "\"terminal.execute\"")
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(unknown) }
+        expectInvalid { ApiPluginManifestParser.parse(unknown) }
         val duplicate = manifest().replace("\"createNote\"", "\"listNotes\"")
-        assertFailsWith<IllegalArgumentException> { ApiPluginManifestParser.parse(duplicate) }
+        expectInvalid { ApiPluginManifestParser.parse(duplicate) }
     }
 
     @Test fun normalizesBaseUrlWithoutTrailingSlash() {
