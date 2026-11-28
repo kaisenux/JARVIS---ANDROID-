@@ -349,6 +349,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
     var dirty by remember { mutableStateOf(false) }
     var showNewFile by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
+    var showTemplates by remember { mutableStateOf(false) }
     fun persist(next: List<CodeFile>) {
         val array = JSONArray()
         next.forEach { item ->
@@ -419,6 +420,14 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
             }, enabled = WorkspacePath.isSafeRelativePath(fileName.trim()), modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Save, null); Spacer(Modifier.width(5.dp)); Text("Save file")
             }
+        }
+        OutlinedButton(
+            onClick = { showTemplates = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.AutoAwesome, null)
+            Spacer(Modifier.width(7.dp))
+            Text("Create from code template")
         }
         if (files.isNotEmpty()) {
             SectionLabel("PROJECT FILES")
@@ -501,6 +510,47 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
             containerColor = Panel
         )
     }
+    if (showTemplates) {
+        val templates = listOf(
+            "Kotlin starter" to "fun main() {\\n    println(\\\"Hello from JARVIS!\\\")\\n}\\n",
+            "Python starter" to "def main():\\n    print(\\\"Hello from JARVIS!\\\")\\n\\nif __name__ == \\\"__main__\\\":\\n    main()\\n",
+            "HTML page" to "<!doctype html>\\n<html lang=\\\"en\\\">\\n<head>\\n  <meta charset=\\\"utf-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1\\\">\\n  <title>New page</title>\\n</head>\\n<body>\\n  <h1>Hello from JARVIS</h1>\\n</body>\\n</html>\\n",
+            "README" to "# Project\\n\\n## Overview\\nDescribe your project here.\\n\\n## Setup\\nAdd setup instructions.\\n"
+        )
+        AlertDialog(
+            onDismissRequest = { showTemplates = false },
+            title = { Text("Start from a template") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    templates.forEach { template ->
+                        TextButton(
+                            onClick = {
+                                val extension = when (template.first) {
+                                    "Kotlin starter" -> "Main.kt"
+                                    "Python starter" -> "main.py"
+                                    "HTML page" -> "index.html"
+                                    else -> "README.md"
+                                }
+                                val file = CodeFile(UUID.randomUUID().toString(), extension, template.second, System.currentTimeMillis())
+                                persist(files + file)
+                                selectedId = file.id
+                                fileName = file.name
+                                fileContent = file.content
+                                dirty = false
+                                showTemplates = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(template.first)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTemplates = false }) { Text("Close") },
+            containerColor = Panel
+        )
+    }
+
 }
 @Composable
 private fun PluginsScreen(modifier: Modifier = Modifier) {
