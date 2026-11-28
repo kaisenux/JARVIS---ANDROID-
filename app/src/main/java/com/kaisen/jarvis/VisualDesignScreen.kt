@@ -57,7 +57,7 @@ fun VisualDesignScreen(modifier:Modifier=Modifier,projectKey:String?=null,projec
     elements.forEach{item->Box(Modifier.offset{IntOffset((item.x*canvasConstraints.maxWidth).roundToInt(),(item.y*canvasConstraints.maxHeight).roundToInt())}.widthIn(min=74.dp,max=190.dp)
      .background(if(item.type=="text")Color.Transparent else Color(item.color),RoundedCornerShape(10.dp))
      .then(if(selected==item.id)Modifier.background(Color(0x223F70FF),RoundedCornerShape(10.dp))else Modifier)
-     .pointerInput(item.id){detectDragGestures(onDragStart={selected=item.id},onDrag={change,drag->change.consume();elements=elements.map{e->if(e.id==item.id)e.copy(x=(e.x+drag.x/size.width.coerceAtLeast(1)).coerceIn(0f,.78f),y=(e.y+drag.y/size.height.coerceAtLeast(1)).coerceIn(0f,.88f))else e}},onDragEnd={save(elements)})}
+     .pointerInput(item.id){detectDragGestures(onDragStart={selected=item.id},onDrag={change,drag->change.consume();elements=elements.map{e->if(e.id==item.id)e.copy(x=(e.x+drag.x/canvasConstraints.maxWidth.coerceAtLeast(1)).coerceIn(0f,.78f),y=(e.y+drag.y/canvasConstraints.maxHeight.coerceAtLeast(1)).coerceIn(0f,.88f))else e}},onDragEnd={save(elements)})}
      .padding(horizontal=12.dp,vertical=10.dp)){Text(item.text,color=if(item.type=="text")Color(0xFF101522)else Color.White,fontSize=if(item.type=="text")17.sp else 12.sp,fontWeight=if(item.type=="text"||item.type=="button")FontWeight.Bold else FontWeight.Medium)}}
     if(elements.isEmpty())Text("Add Text, Card or Button to start. Drag elements to position them.",color=Color(0xFF5D6675),modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
    }
