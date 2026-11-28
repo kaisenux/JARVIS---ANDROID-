@@ -1,72 +1,89 @@
 package com.kaisen.jarvis
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 private val Ink = Color(0xFF080A0F)
 private val Panel = Color(0xFF121722)
+private val Panel2 = Color(0xFF1A2230)
 private val Accent = Color(0xFF91A7FF)
 private val Muted = Color(0xFF9AA4B5)
+private val Good = Color(0xFF78D6B0)
+
+data class JarvisProject(val id: String, val name: String, val type: String, val updated: Long)
+
+private class ProjectStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_workspace", Context.MODE_PRIVATE)
+    fun load(): List<JarvisProject> {
+        val raw = prefs.getString("projects", "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                JarvisProject(item.getString("id"), item.getString("name"), item.getString("type"), item.getLong("updated"))
+            }
+        }.getOrDefault(emptyList())
+    }
+    fun save(projects: List<JarvisProject>) {
+        val array = JSONArray()
+        projects.forEach { p ->
+            array.put(JSONObject().put("id", p.id).put("name", p.name).put("type", p.type).put("updated", p.updated))
+        }
+        prefs.edit().putString("projects", array.toString()).apply()
+    }
+    fun loadScratchpad() = prefs.getString("scratchpad", "") ?: ""
+    fun saveScratchpad(value: String) { prefs.edit().putString("scratchpad", value).apply() }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { JarvisApp() }
+        val store = ProjectStore(this)
+        setContent { JarvisApp(store) }
     }
 }
 
 @Composable
-private fun JarvisApp() {
+private fun JarvisApp(store: ProjectStore) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+    var projects by remember { mutableStateOf(store.load()) }
+    var showCreate by remember { mutableStateOf(false) }
+    var scratchpad by remember { mutableStateOf(store.loadScratchpad()) }
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Accent, background = Ink, surface = Panel,
+        onPrimary = Ink, onBackground = Color.White, onSurface = Color.White
+    )) {
+        Surface(Modifier.fillMaxSize(), color = Ink) {
             Scaffold(
                 containerColor = Ink,
                 bottomBar = {
-                    NavigationBar(containerColor = Panel) {
+                    NavigationBar(containerColor = Panel, contentColor = Muted) {
                         val items = listOf(
                             "Home" to Icons.Default.Dashboard,
                             "Design" to Icons.Default.AutoAwesome,
@@ -79,114 +96,240 @@ private fun JarvisApp() {
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
                                 icon = { Icon(item.second, contentDescription = item.first) },
-                                label = { Text(item.first) }
+                                label = { Text(item.first, fontSize = 10.sp) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Accent, selectedTextColor = Accent,
+                                    indicatorColor = Accent.copy(alpha = 0.12f),
+                                    unselectedIconColor = Muted, unselectedTextColor = Muted
+                                )
                             )
                         }
                     }
                 }
             ) { padding ->
                 when (selectedTab) {
-                    0 -> HomeScreen(Modifier.padding(padding))
-                    1 -> FeatureScreen("Design Studio", "Create layouts, explore concepts, and organize visual projects.", Icons.Default.AutoAwesome, Modifier.padding(padding))
-                    2 -> FeatureScreen("Code Workspace", "Your native coding workspace will live here.", Icons.Default.Code, Modifier.padding(padding))
-                    3 -> FeatureScreen("Plugin Center", "Connect compatible extensions with clear permissions.", Icons.Default.Extension, Modifier.padding(padding))
-                    else -> FeatureScreen("Settings", "Account, privacy, model providers, and app preferences.", Icons.Default.Settings, Modifier.padding(padding))
+                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true })
+                    1 -> DesignScreen(Modifier.padding(padding))
+                    2 -> CodeScreen(scratchpad, { scratchpad = it; store.saveScratchpad(it) }, Modifier.padding(padding))
+                    3 -> PluginsScreen(Modifier.padding(padding))
+                    else -> SettingsScreen(Modifier.padding(padding))
                 }
+            }
+            if (showCreate) {
+                CreateProjectDialog(
+                    onDismiss = { showCreate = false },
+                    onCreate = { name, type ->
+                        val next = listOf(JarvisProject(UUID.randomUUID().toString(), name.trim(), type, System.currentTimeMillis())) + projects
+                        projects = next
+                        store.save(next)
+                        showCreate = false
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier = Modifier) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+private fun PageHeader(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun HomeScreen(projects: List<JarvisProject>, modifier: Modifier, onCreate: () -> Unit) {
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Spacer(Modifier.height(20.dp))
-            Text("JARVIS", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Your workspace. Your agent.", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(18.dp))
+            PageHeader("JARVIS", "Your workspace. Your agent.")
         }
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Panel),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Box(
-                        modifier = Modifier.size(54.dp).background(Accent.copy(alpha = 0.14f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(28.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).background(Accent.copy(alpha = .14f), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(25.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Build something new", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                            Text("Create a local project workspace", color = Muted, fontSize = 12.sp)
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Text("What are we building?", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Start a project or open a workspace. Agent execution will be enabled after its secure runtime is implemented.", color = Muted, fontSize = 13.sp)
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(Accent, RoundedCornerShape(14.dp)).clickable { },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Default.Add, null, tint = Ink)
-                        Text("  New project", color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 13.dp))
+                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                        Icon(Icons.Default.Add, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text("New project")
                     }
                 }
             }
         }
-        item {
-            Text("WORKSPACES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(8.dp))
-            EmptyWorkspaceCard()
+        item { SectionLabel("YOUR WORKSPACES") }
+        if (projects.isEmpty()) {
+            item {
+                InfoCard("No projects yet", "Create a project to start organizing your work. Projects are stored on this device.")
+            }
+        } else {
+            items(projects, key = { it.id }) { project ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (project.type == "Design") Icons.Default.Palette else Icons.Default.Code, null, tint = Accent)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(project.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("${project.type} • ${formatDate(project.updated)}", color = Muted, fontSize = 11.sp)
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                }
+            }
         }
-        item {
-            Text("CORE MODULES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        }
-        item { ModuleRow("AI Coding Agent", "Planning, edits, tests and terminal tools", Icons.Default.Code) }
-        item { ModuleRow("Design Studio", "Visual projects and reusable components", Icons.Default.AutoAwesome) }
-        item { ModuleRow("Plugin Center", "Adapters for supported plugin formats", Icons.Default.Extension) }
+        item { SectionLabel("PLATFORM MODULES") }
+        item { ModuleRow("AI Coding Agent", "Agent runtime not connected yet", Icons.Default.Code) }
+        item { ModuleRow("Design Studio", "Design brief workspace", Icons.Default.AutoAwesome) }
+        item { ModuleRow("Plugin Center", "Compatibility and permission framework", Icons.Default.Extension) }
         item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
 @Composable
-private fun EmptyWorkspaceCard() {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp)) {
-            Text("No projects yet", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Your projects will appear here when project storage is added.", color = Muted, fontSize = 13.sp)
+private fun CreateProjectDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("Code") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create project") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Project name") }, singleLine = true)
+                Text("Project type", color = Muted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Code", "Design").forEach { option ->
+                        FilterChip(selected = type == option, onClick = { type = option }, label = { Text(option) })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onCreate(name, type) }, enabled = name.isNotBlank()) { Text("Create") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Panel
+    )
+}
+
+@Composable
+private fun DesignScreen(modifier: Modifier = Modifier) {
+    var title by remember { mutableStateOf("") }
+    var brief by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        PageHeader("Design Studio", "Plan visual projects and capture creative direction")
+        InfoCard("Design brief", "This is a local planning workspace. Visual canvas, image generation and export integrations are future modules.")
+        OutlinedTextField(value = title, onValueChange = { title = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Design name") }, singleLine = true)
+        OutlinedTextField(value = brief, onValueChange = { brief = it; saved = false }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Describe the design, layout, colors and components") }, minLines = 5)
+        Button(onClick = { saved = true }, enabled = title.isNotBlank() && brief.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Save, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Save brief locally")
+        }
+        if (saved) Text("Brief captured in this session. Persistent design-project storage is still pending.", color = Good, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun CodeScreen(scratchpad: String, onScratchpadChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader("Code Workspace", "Local scratchpad • no remote agent connected")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Terminal, null, tint = Accent)
+            Spacer(Modifier.width(8.dp))
+            Text("scratchpad.txt", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text("Auto-saved", color = Good, fontSize = 11.sp)
+        }
+        Surface(Modifier.fillMaxSize(), color = Panel, shape = RoundedCornerShape(16.dp)) {
+            BasicTextField(
+                value = scratchpad,
+                onValueChange = onScratchpadChange,
+                modifier = Modifier.fillMaxSize().padding(14.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE1E7F0), fontSize = 13.sp),
+                decorationBox = { inner ->
+                    Box {
+                        if (scratchpad.isEmpty()) Text("Write notes or code here…\n\nAI editing, file tree, terminal and Git operations are not enabled yet.", color = Muted, fontSize = 13.sp)
+                        inner()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginsScreen(modifier: Modifier = Modifier) {
+    val plugins = listOf(
+        Triple("MCP connector", "Planned adapter for tool servers", "Not connected"),
+        Triple("Claude-compatible tools", "Format adapter and permission review required", "Planned"),
+        Triple("Custom extensions", "Manifest-based JARVIS plugin interface", "Planned"),
+        Triple("ChatGPT integrations", "Supported API integrations; legacy plugins are not interchangeable", "Planned")
+    )
+    LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item { PageHeader("Plugin Center", "Review integrations before enabling them") }
+        item { InfoCard("Security first", "Plugins will request explicit permissions. API keys must be stored securely and never committed to source code.") }
+        items(plugins) { plugin ->
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(plugin.first, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(plugin.third, color = Accent, fontSize = 10.sp)
+                    }
+                    Text(plugin.second, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item { PageHeader("Settings", "Privacy, security and application details") }
+        item { InfoCard("Creator", "Created by Kaisen. JARVIS is an independent project and is not affiliated with Anthropic or OpenAI.") }
+        item { InfoCard("Privacy", "Current prototype stores workspace projects and the code scratchpad locally on this device. No AI provider is connected.") }
+        item { InfoCard("Developer mode", "Owner-only developer controls require secure account authentication and are not enabled in this build.") }
+        item { InfoCard("Version", "JARVIS Android • 0.2.0-dev") }
+        item { InfoCard("Legal notice", "A complete privacy policy, terms, license inventory and compliance review are required before public release.") }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+}
+
+@Composable
+private fun InfoCard(title: String, body: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(body, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
         }
     }
 }
 
 @Composable
 private fun ModuleRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Row(
-        modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(15.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = Accent, modifier = Modifier.size(23.dp))
-        Column(Modifier.padding(start = 13.dp)) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(15.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
     }
 }
 
-@Composable
-private fun FeatureScreen(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).background(Accent.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(34.dp))
-        }
-        Spacer(Modifier.height(20.dp))
-        Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(description, color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(18.dp))
-        Text("Foundation screen — implementation pending", color = Accent, fontSize = 12.sp)
-    }
-}
+private fun formatDate(timestamp: Long): String =
+    SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(timestamp))
