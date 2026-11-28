@@ -114,14 +114,34 @@ private object AClient {
     }
 }
 
+
+private class AHistoryStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_chat_history", Context.MODE_PRIVATE)
+    fun load(): List<AMessage> = runCatching {
+        val array = JSONArray(prefs.getString("messages", "[]") ?: "[]")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            AMessage(item.getString("role"), item.getString("content"))
+        }.takeLast(80)
+    }.getOrDefault(emptyList())
+    fun save(messages: List<AMessage>) {
+        val array = JSONArray()
+        messages.takeLast(80).forEach { array.put(JSONObject().put("role", it.role).put("content", it.content.take(12000))) }
+        prefs.edit().putString("messages", array.toString()).apply()
+    }
+    fun clear() { prefs.edit().remove("messages").apply() }
+}
+
 @Composable
 fun AssistantScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember(context) { AStore(context) }
+    val historyStore = remember(context) { AHistoryStore(context) }
     val scope = rememberCoroutineScope()
     var cfg by remember { mutableStateOf(store.config()) }
     var connected by remember { mutableStateOf(store.hasKey()) }
-    var history by remember { mutableStateOf(listOf<AMessage>()) }
+    var history by remember { mutableStateOf(historyStore.load()) }
+    LaunchedEffect(history) { historyStore.save(history) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf("") }
@@ -133,6 +153,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(if (connected) "Provider: ${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
             }
+            TextButton(onClick = { history = emptyList(); historyStore.clear(); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear chat", color = AAccent, fontSize = 11.sp) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
         }
         if (!connected) {
@@ -203,7 +224,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             dismissButton = {
                 Row {
                     if (connected) TextButton(onClick = {
-                        store.clear(); connected = false; cfg = store.config(); history = emptyList(); settings = false
+                        store.clear(); connected = false; cfg = store.config(); history = emptyList(); historyStore.clear(); settings = false
                     }) { Text("Remove key") }
                     TextButton(onClick = { if (connected) settings = false }) { Text("Cancel") }
                 }
