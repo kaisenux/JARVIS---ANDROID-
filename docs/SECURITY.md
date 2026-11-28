@@ -9,6 +9,7 @@ This document is an engineering checklist, not a claim of certification or legal
 - Read, write and delete operations are checked by `AgentPolicy`; write and delete require an explicit approval ID.
 - `SelfModificationPolicy` denies self-edit actions unless Developer Mode and an authenticated owner context are both present. Applying edits, building updates and changing security boundaries require request-specific approval.
 - Plugin manifest import validates metadata only. It does not execute code or grant permissions.
+- Sign-in UI is wired to FirebaseUI Auth for Google, GitHub and Facebook. It is inactive until Firebase configuration and provider credentials are set up.
 - Learning notes are optional, manually entered and local. Disabling the feature clears them. They are not encrypted in this prototype; do not store secrets or sensitive personal data there.
 
 ## Before enabling integrations
@@ -25,7 +26,7 @@ This document is an engineering checklist, not a claim of certification or legal
 
 ## Owner / developer controls
 
-Owner status must be established by secure account authentication and server-side authorization. A local preference, hidden screen, hardcoded email or client-side flag is not sufficient. Privileged actions must be checked by a trusted service and recorded in an audit log. These controls are not implemented yet.
+Federated sign-in (Google, GitHub or Facebook) establishes a user identity through Firebase Authentication; it does not establish owner status. Owner status must be established by secure account authentication and server-side authorization. A local preference, hidden screen, hardcoded email or client-side flag is not sufficient. Privileged actions must be checked by a trusted service and recorded in an audit log. These controls are not implemented yet.
 
 The self-edit policy is only a local decision layer; it does not authenticate the owner. Never connect it to a user-editable preference as proof of owner status. A production self-edit flow must stage changes separately, show a reviewable diff, require a fresh approval for applying the exact diff, run tests/builds in an isolated environment, preserve rollback, and ask the owner to install the resulting update.
 
