@@ -14,16 +14,18 @@ Implemented in the current source:
 - Agent policy checks for read, write, delete, command, network and publish operations.
 - Restricted workspace tool executor for reading, writing and deleting named files inside the selected folder. Writes and deletions require explicit approval. No shell or arbitrary path execution is provided.
 - Optional local learning notes. Users must enable the feature and manually add notes; disabling it clears the notes. This is not automatic chat ingestion or model retraining.
+- Self-modification policy foundation: source inspection and change proposals are gated behind Developer Mode plus an authenticated owner context; applying changes, building updates and modifying security boundaries require explicit approval.
 - GitHub Actions runs unit tests and assembles a debug APK.
 
 ## Not yet implemented
 
 - AI provider connection, chat interface, autonomous agent loop or model switching.
 - Terminal, test runner, Git operations, project-wide recursive browsing or command sandbox.
+- Full JARVIS self-editing agent, reviewable diff UI, isolated build runner, trusted owner authentication or rollback workflow.
 - Visual design canvas, asset library, image generation or design export.
 - Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox.
 - Automatic learning from conversations, skill generation/versioning, session memory or cloud sync.
-- Secure owner authentication, server-side developer authorization or audit service.
+- Server-side developer authorization or audit service.
 - Complete privacy policy, terms, dependency/license audit and jurisdiction-specific legal review.
 
 ## Build
@@ -43,6 +45,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow run
 - `WorkspaceToolExecutor.kt`: permission-gated named-file operations.
 - `LearningStore.kt`: opt-in local learning notes.
 - `AgentPolicy.kt`: pure permission and approval decisions.
+- `SelfModificationPolicy.kt`: Developer Mode, owner-context and approval gate for future self-edit operations.
 - `docs/ARCHITECTURE.md`: module boundaries and agent architecture.
 - `docs/SECURITY.md`: security baseline and test plan.
 - `docs/PLUGIN_FORMAT.md`: early JARVIS plugin manifest format.
