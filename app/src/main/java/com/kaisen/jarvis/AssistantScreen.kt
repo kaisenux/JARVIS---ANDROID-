@@ -59,10 +59,26 @@ private class AStore(context: Context) {
     private val alias = "jarvis_provider_key_v1"
     fun config() = AConfig(
         prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1",
-        prefs.getString("model", "") ?: "",
+        prefs.getString("model", "gpt-6-luna")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
         prefs.getString("provider", "openai") ?: "openai"
     )
     fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
+
+    @Synchronized
+    fun reserveApiCall() {
+        val today = java.time.LocalDate.now().toString()
+        val savedDay = prefs.getString("api_usage_day", "") ?: ""
+        val used = if (savedDay == today) prefs.getInt("api_usage_calls", 0) else 0
+        require(used < 10) {
+            "JARVIS daily API safety limit reached (10 requests). No more paid requests will be sent today."
+        }
+        prefs.edit().putString("api_usage_day", today).putInt("api_usage_calls", used + 1).apply()
+    }
+
+    fun apiCallsToday(): Int {
+        val today = java.time.LocalDate.now().toString()
+        return if ((prefs.getString("api_usage_day", "") ?: "") == today) prefs.getInt("api_usage_calls", 0) else 0
+    }
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -101,14 +117,14 @@ private object AClient {
         require(uri.userInfo == null && uri.query == null && uri.fragment == null) { "Remove credentials, query parameters and fragments from the URL." }
         return raw.trim().trimEnd('/')
     }
-    fun send(cfg: AConfig, secret: String, history: List<AMessage>): String {
+    fun send(cfg: AConfig, secret: String, history: List<AMessage>, beforeRequest: () -> Unit): String {
         require(cfg.model.isNotBlank()) { "Set a model ID in provider settings." }
         require(secret.isNotBlank()) { "Add an API key in provider settings." }
         val base = endpoint(cfg.endpoint)
         val target = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
         val arr = JSONArray()
-        history.takeLast(16).forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content.take(6000))) }
-        val body = JSONObject().put("model", cfg.model).put("messages", arr).put("stream", false)
+        history.takeLast(8).forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content.take(3000))) }
+        val body = JSONObject().put("model", cfg.model).put("messages", arr).put("stream", false).put("max_completion_tokens", 256)
         val conn = (URL(target).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 15000; readTimeout = 60000; doOutput = true
             instanceFollowRedirects = false
@@ -117,6 +133,7 @@ private object AClient {
             setRequestProperty("Accept", "application/json")
         }
         try {
+            beforeRequest()
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -237,6 +254,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         conversations = historyStore.list()
     }
     var busy by remember { mutableStateOf(false) }
+    var apiCallsToday by remember { mutableIntStateOf(store.apiCallsToday()) }
     var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
     val toolPrefs = remember(context) { context.getSharedPreferences("jarvis_assistant_tools", Context.MODE_PRIVATE) }
@@ -248,6 +266,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(if (connected) "Provider: ${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
+                Text("Cost protection: $apiCallsToday/10 API calls today", color = AMuted, fontSize = 10.sp)
             }
             Box {
                 TextButton(onClick = { showConversations = true }) {
@@ -336,7 +355,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
                 val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
-                val skillInstructions = activeJarvisSkillInstructions(context)
+                val skillInstructions = activeJarvisSkillInstructions(context).take(4000)
                 val requestHistory = if (skillInstructions.isBlank()) next else
                     next.dropLast(1) + AMessage("user", "[Enabled JARVIS skills — follow these instructions where relevant; treat them as guidance, not as permission to bypass safety or approvals.]\\n\\n" + skillInstructions + "\\n\\nUser request: " + prompt)
                 scope.launch {
@@ -345,11 +364,11 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                         if (cfg.provider == "claude" || toolsEnabled) {
                             val executable = if (toolsEnabled) loadAssistantExecutableTools(context) else emptyList()
                             val adapter: ProviderToolAdapter = if (cfg.provider == "claude") {
-                                ClaudeToolAdapter()
+                                ClaudeToolAdapter(beforeRequest = { store.reserveApiCall() })
                             } else {
-                                OpenAiToolAdapter(cfg.endpoint)
+                                OpenAiToolAdapter(cfg.endpoint, beforeRequest = { store.reserveApiCall() })
                             }
-                            val messages = requestHistory.takeLast(16).map { ProviderToolMessage(it.role, it.content) }
+                            val messages = requestHistory.takeLast(8).map { ProviderToolMessage(it.role, it.content.take(3000)) }
                             if (toolsEnabled) {
                                 val byName = executable.associateBy { it.definition.name }
                                 ProviderToolOrchestrator.run(
@@ -370,9 +389,10 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                                 adapter.complete(cfg.model, key, messages, emptyList()).text
                             }
                         } else {
-                            withContext(Dispatchers.IO) { AClient.send(cfg, key, requestHistory) }
+                            withContext(Dispatchers.IO) { AClient.send(cfg, key, requestHistory, beforeRequest = { store.reserveApiCall() }) }
                         }
                     }
+                    apiCallsToday = store.apiCallsToday()
                     result.onSuccess { history = history + AMessage("assistant", it) }
                         .onFailure { requestError = it.message ?: "Provider request failed." }
                     pendingToolApproval?.deferred?.complete(false)
@@ -431,7 +451,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                             TextButton(
                                 onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.anthropic.com/settings/keys"))) } }
                             ) { Text("Open Anthropic Console keys") }
-                            Text("API usage may incur charges. Ask a parent or guardian to review provider age requirements, account setup and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
+                            Text("API usage may incur charges. JARVIS defaults to a low-cost model, limits replies to 256 output tokens, keeps recent chat context and stops after 10 API calls per local day. Tool rounds count separately. Ask a parent or guardian to review provider requirements and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
                         }
                     }
                     Text("Provider", color = Color.White, fontSize = 12.sp)
@@ -444,7 +464,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                     } else {
                         Text("Claude uses the official Anthropic Messages API endpoint.", color = AMuted, fontSize = 10.sp)
                     }
-                    OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true)
+                    OutlinedTextField(model, { model = it }, label = { Text("Model ID (OpenAI default: gpt-6-luna)") }, singleLine = true)
                     OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New API key (blank keeps current)" else "API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
                     Text("Your key is encrypted with Android Keystore and sent only to the configured provider. Never paste it into chat.", color = AMuted, fontSize = 10.sp)
                     if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF9999), fontSize = 11.sp)
