@@ -250,7 +250,7 @@ private fun CodeScreen(scratchpad: String, onScratchpadChange: (String) -> Unit,
             Spacer(Modifier.weight(1f))
             Text("Auto-saved", color = Good, fontSize = 11.sp)
         }
-        Surface(Modifier.fillMaxSize(), color = Panel, shape = RoundedCornerShape(16.dp)) {
+        Surface(Modifier.weight(1f).fillMaxWidth(), color = Panel, shape = RoundedCornerShape(16.dp)) {
             BasicTextField(
                 value = scratchpad,
                 onValueChange = onScratchpadChange,
