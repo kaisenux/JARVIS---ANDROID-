@@ -117,7 +117,7 @@ private fun JarvisApp(store: ProjectStore) {
                         selectedTab = if (project.type == "Design") 2 else 3
                     }
                     1 -> AssistantScreen(Modifier.padding(padding))
-                    2 -> DesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
+                    2 -> VisualDesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     3 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     4 -> PluginsScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
