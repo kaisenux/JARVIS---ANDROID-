@@ -80,131 +80,62 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun JarvisApp(store: ProjectStore) {
-    val context = LocalContext.current
-    val firebaseConfigured = remember(context) {
-        FirebaseApp.getApps(context).isNotEmpty()
-    }
-    val authUI = remember(firebaseConfigured) {
-        if (firebaseConfigured) FirebaseAuthUI.getInstance() else null
-    }
-    var signedIn by remember(firebaseConfigured) {
-        mutableStateOf(firebaseConfigured && (authUI?.isSignedIn() == true))
-    }
     var selectedTab by remember { mutableIntStateOf(0) }
     var projects by remember { mutableStateOf(store.load()) }
     var showCreate by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Accent, background = Ink, surface = Panel,
         onPrimary = Ink, onBackground = Color.White, onSurface = Color.White
     )) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
-            when {
-                !firebaseConfigured -> AuthSetupRequiredScreen()
-                !signedIn -> {
-                    val authTheme = AuthUITheme.fromMaterialTheme()
-                    val configuration = authUIConfiguration {
-                        context = context.applicationContext
-                        providers {
-                            provider(AuthProvider.Google())
-                            provider(AuthProvider.Github())
-                            provider(AuthProvider.Facebook())
-                        }
-                        theme = authTheme
-                    }
-                    Column(Modifier.fillMaxSize().background(Ink)) {
-                        FirebaseAuthScreen(
-                            configuration = configuration,
-                            authUI = authUI!!,
-                            onSignInSuccess = {
-                                authError = null
-                                signedIn = true
-                            },
-                            onSignInFailure = { exception ->
-                                authError = exception.message ?: "Sign-in failed. Please try again."
-                            },
-                            onSignInCancelled = { }
+            Scaffold(
+                containerColor = Ink,
+                bottomBar = {
+                    NavigationBar(containerColor = Panel, contentColor = Muted) {
+                        val items = listOf(
+                            "Home" to Icons.Default.Dashboard,
+                            "Design" to Icons.Default.AutoAwesome,
+                            "Code" to Icons.Default.Code,
+                            "Plugins" to Icons.Default.Extension,
+                            "Settings" to Icons.Default.Settings
                         )
-                        authError?.let {
-                            Text(it, color = Color(0xFFFF8B8B), modifier = Modifier.padding(16.dp))
-                        }
-                    }
-                }
-                else -> {
-                    Scaffold(
-                        containerColor = Ink,
-                        bottomBar = {
-                            NavigationBar(containerColor = Panel, contentColor = Muted) {
-                                val items = listOf(
-                                    "Home" to Icons.Default.Dashboard,
-                                    "Design" to Icons.Default.AutoAwesome,
-                                    "Code" to Icons.Default.Code,
-                                    "Plugins" to Icons.Default.Extension,
-                                    "Settings" to Icons.Default.Settings
+                        items.forEachIndexed { index, item ->
+                            NavigationBarItem(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = { Icon(item.second, contentDescription = item.first) },
+                                label = { Text(item.first, fontSize = 10.sp) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Accent, selectedTextColor = Accent,
+                                    indicatorColor = Accent.copy(alpha = 0.12f),
+                                    unselectedIconColor = Muted, unselectedTextColor = Muted
                                 )
-                                items.forEachIndexed { index, item ->
-                                    NavigationBarItem(
-                                        selected = selectedTab == index,
-                                        onClick = { selectedTab = index },
-                                        icon = { Icon(item.second, contentDescription = item.first) },
-                                        label = { Text(item.first, fontSize = 10.sp) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = Accent, selectedTextColor = Accent,
-                                            indicatorColor = Accent.copy(alpha = 0.12f),
-                                            unselectedIconColor = Muted, unselectedTextColor = Muted
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    ) { padding ->
-                        when (selectedTab) {
-                            0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true })
-                            1 -> DesignScreen(Modifier.padding(padding))
-                            2 -> CodeScreen(Modifier.padding(padding))
-                            3 -> PluginsScreen(Modifier.padding(padding))
-                            else -> SettingsScreen(
-                                Modifier.padding(padding),
-                                onSignOut = {
-                                    signedIn = false
-                                    selectedTab = 0
-                                }
                             )
                         }
                     }
-                    if (showCreate) {
-                        CreateProjectDialog(
-                            onDismiss = { showCreate = false },
-                            onCreate = { name, type ->
-                                val next = listOf(JarvisProject(UUID.randomUUID().toString(), name.trim(), type, System.currentTimeMillis())) + projects
-                                projects = next
-                                store.save(next)
-                                showCreate = false
-                            }
-                        )
-                    }
+                }
+            ) { padding ->
+                when (selectedTab) {
+                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true })
+                    1 -> DesignScreen(Modifier.padding(padding))
+                    2 -> CodeScreen(Modifier.padding(padding))
+                    3 -> PluginsScreen(Modifier.padding(padding))
+                    else -> SettingsScreen(Modifier.padding(padding))
                 }
             }
+            if (showCreate) {
+                CreateProjectDialog(
+                    onDismiss = { showCreate = false },
+                    onCreate = { name, type ->
+                        val next = listOf(JarvisProject(UUID.randomUUID().toString(), name.trim(), type, System.currentTimeMillis())) + projects
+                        projects = next
+                        store.save(next)
+                        showCreate = false
+                    }
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun AuthSetupRequiredScreen() {
-    Column(
-        Modifier.fillMaxSize().background(Ink).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(Icons.Default.Lock, null, tint = Accent, modifier = Modifier.size(42.dp))
-        Spacer(Modifier.height(18.dp))
-        Text("Sign in to JARVIS", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Google, GitHub and Facebook sign-in are included in the app, but authentication is not configured yet. Add the JARVIS Firebase configuration and enable all three providers to activate sign-in.",
-            color = Muted, fontSize = 13.sp, lineHeight = 19.sp
-        )
     }
 }
 
@@ -672,7 +603,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
     }
 }
 @Composable
-private fun SettingsScreen(modifier: Modifier = Modifier, onSignOut: () -> Unit = {}) {
+private fun SettingsScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val learning = remember(context) { LearningStore(context) }
     var learningEnabled by remember { mutableStateOf(learning.isEnabled()) }
@@ -685,19 +616,6 @@ private fun SettingsScreen(modifier: Modifier = Modifier, onSignOut: () -> Unit 
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Settings", "Privacy, learning and application details") }
         item { InfoCard("Creator", "Created by Kaisen. JARVIS is an independent project and is not affiliated with Anthropic or OpenAI.") }
-        item {
-            Button(onClick = {
-                signOutScope.launch {
-                    runCatching { FirebaseAuthUI.getInstance().signOut(context) }
-                        .onSuccess { onSignOut() }
-                        .onFailure { status = it.message ?: "Could not sign out" }
-                }
-            }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Logout, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Sign out")
-            }
-        }
         item { InfoCard("Privacy", "Workspace files are accessed only in folders you select. Current project data and learning notes are stored locally on this device.") }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
