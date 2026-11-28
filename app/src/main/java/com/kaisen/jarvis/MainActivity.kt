@@ -1,6 +1,7 @@
 package com.kaisen.jarvis
 
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -322,6 +323,25 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
         }
     }.getOrDefault(emptyList())
     var files by remember { mutableStateOf(readFiles()) }
+    var folderUriString by remember { mutableStateOf(prefs.getString("folder_uri", null)) }
+    var externalFiles by remember { mutableStateOf(folderUriString?.let { runCatching { WorkspaceStorage.list(context, Uri.parse(it)) }.getOrDefault(emptyList()) } ?: emptyList()) }
+    var workspaceMessage by remember { mutableStateOf("No external folder connected") }
+    val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                prefs.edit().putString("folder_uri", uri.toString()).apply()
+                folderUriString = uri.toString()
+                externalFiles = WorkspaceStorage.list(context, uri)
+                workspaceMessage = "Connected: ${externalFiles.size} items"
+            }.onFailure { workspaceMessage = it.message ?: "Could not connect folder" }
+        }
+    }
     var selectedId by remember { mutableStateOf(files.firstOrNull()?.id) }
     var fileName by remember { mutableStateOf(files.firstOrNull()?.name ?: "main.kt") }
     var fileContent by remember { mutableStateOf(files.firstOrNull()?.content ?: "") }
@@ -338,7 +358,46 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
         files = next
     }
     Column(modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PageHeader("Code Workspace", "Local multi-file editor • files stay on this device")
+        PageHeader("Code Workspace", "Edit local drafts or files in a folder you choose")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FolderOpen, null); Spacer(Modifier.width(5.dp)); Text("Choose folder")
+            }
+            OutlinedButton(onClick = {
+                folderUriString?.let { uri ->
+                    externalFiles = runCatching { WorkspaceStorage.list(context, Uri.parse(uri)) }.getOrDefault(emptyList())
+                }
+            }, enabled = folderUriString != null) {
+                Icon(Icons.Default.Refresh, null)
+            }
+        }
+        Text(workspaceMessage, color = Muted, fontSize = 10.sp)
+        if (externalFiles.isNotEmpty()) {
+            SectionLabel("FILES IN CONNECTED FOLDER")
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(externalFiles.filter { !it.isDirectory }, key = { it.uri.toString() }) { document ->
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(8.dp))
+                            .clickable {
+                                runCatching { WorkspaceStorage.read(context, document.uri) }
+                                    .onSuccess { content ->
+                                        selectedId = null
+                                        fileName = document.name
+                                        fileContent = content
+                                        dirty = false
+                                        workspaceMessage = "Opened ${document.name}"
+                                    }
+                                    .onFailure { workspaceMessage = it.message ?: "Could not open file" }
+                            }.padding(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.InsertDriveFile, null, tint = Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(document.name, color = Color.White, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { showNewFile = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("New file")
@@ -349,6 +408,13 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                 persist(next)
                 selectedId = id
                 dirty = false
+                folderUriString?.let { uri ->
+                    runCatching {
+                        WorkspaceStorage.write(context, Uri.parse(uri), fileName.trim(), fileContent)
+                        externalFiles = WorkspaceStorage.list(context, Uri.parse(uri))
+                        workspaceMessage = "Saved ${fileName.trim()} to connected folder"
+                    }.onFailure { workspaceMessage = it.message ?: "External save failed" }
+                }
             }, enabled = fileName.isNotBlank(), modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Save, null); Spacer(Modifier.width(5.dp)); Text("Save file")
             }
