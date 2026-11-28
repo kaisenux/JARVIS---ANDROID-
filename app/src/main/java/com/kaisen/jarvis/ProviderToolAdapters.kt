@@ -44,7 +44,8 @@ interface ProviderToolAdapter {
 class OpenAiToolAdapter(
     private val baseUrl: String = "https://api.openai.com/v1",
     private val connectTimeoutMs: Int = 15_000,
-    private val readTimeoutMs: Int = 60_000
+    private val readTimeoutMs: Int = 60_000,
+    private val beforeRequest: () -> Unit = {}
 ) : ProviderToolAdapter {
     override suspend fun complete(
         model: String,
@@ -55,7 +56,7 @@ class OpenAiToolAdapter(
         require(model.isNotBlank() && apiKey.isNotBlank()) { "Provider model and API key are required." }
         val endpoint = validateBaseUrl(baseUrl) + "/chat/completions"
         val messagesJson = JSONArray()
-        messages.forEach { message ->
+        messages.takeLast(8).forEach { message ->
             when (message.role) {
                 "assistant_tool_calls" -> {
                     val stored = JSONObject(message.content)
@@ -75,11 +76,13 @@ class OpenAiToolAdapter(
             }
         }
         val body = JSONObject().put("model", model).put("messages", messagesJson).put("stream", false)
+            .put("max_completion_tokens", 256)
         if (tools.isNotEmpty()) {
             val toolArray = JSONArray()
             tools.forEach { toolArray.put(ExternalToolImporters.toOpenAiFunction(it)) }
             body.put("tools", toolArray).put("tool_choice", "auto")
         }
+        beforeRequest()
         val raw = post(endpoint, apiKey, body, "Bearer")
         val message = raw.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
         val callsJson = message.optJSONArray("tool_calls") ?: JSONArray()
@@ -105,7 +108,7 @@ class OpenAiToolAdapter(
         // neutral conversation model; the adapter reconstructs native messages below.
         history.add(ProviderToolMessage("assistant_tool_calls", turn.rawAssistantMessage.toString()))
         results.forEach { (call, output) ->
-            history.add(ProviderToolMessage("tool", JSONObject().put("tool_call_id", call.id).put("name", call.name).put("content", output.take(12_000)).toString()))
+            history.add(ProviderToolMessage("tool", JSONObject().put("tool_call_id", call.id).put("name", call.name).put("content", output.take(2_000)).toString()))
         }
     }
 
@@ -151,7 +154,8 @@ class OpenAiToolAdapter(
 
 /** Native Anthropic Messages API adapter with tool_use/tool_result block handling. */
 class ClaudeToolAdapter(
-    private val endpoint: String = "https://api.anthropic.com/v1/messages"
+    private val endpoint: String = "https://api.anthropic.com/v1/messages",
+    private val beforeRequest: () -> Unit = {}
 ) : ProviderToolAdapter {
     override suspend fun complete(
         model: String,
@@ -162,18 +166,19 @@ class ClaudeToolAdapter(
         require(model.isNotBlank() && apiKey.isNotBlank()) { "Claude model and API key are required." }
         val url = validateEndpoint(endpoint)
         val messagesJson = JSONArray()
-        messages.filter { it.role == "user" || it.role == "assistant" }.forEach { message ->
+        messages.filter { it.role == "user" || it.role == "assistant" }.takeLast(8).forEach { message ->
             val content = if (message.content.trimStart().startsWith("[")) {
                 runCatching { JSONArray(message.content) }.getOrElse { message.content }
             } else message.content
             messagesJson.put(JSONObject().put("role", message.role).put("content", content))
         }
-        val body = JSONObject().put("model", model).put("max_tokens", 4096).put("messages", messagesJson)
+        val body = JSONObject().put("model", model).put("max_tokens", 256).put("messages", messagesJson)
         if (tools.isNotEmpty()) {
             val array = JSONArray()
             tools.forEach { array.put(ExternalToolImporters.toClaudeTool(it)) }
             body.put("tools", array)
         }
+        beforeRequest()
         val connection = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -228,7 +233,7 @@ class ClaudeToolAdapter(
         history.add(ProviderToolMessage("assistant", assistantBlocks.toString()))
         val resultBlocks = JSONArray()
         results.forEach { (call, output) ->
-            resultBlocks.put(JSONObject().put("type", "tool_result").put("tool_use_id", call.id).put("content", output.take(12_000)))
+            resultBlocks.put(JSONObject().put("type", "tool_result").put("tool_use_id", call.id).put("content", output.take(2_000)))
         }
         history.add(ProviderToolMessage("user", resultBlocks.toString()))
     }
