@@ -596,13 +596,79 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
 }
 @Composable
 private fun SettingsScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val learning = remember(context) { LearningStore(context) }
+    var learningEnabled by remember { mutableStateOf(learning.isEnabled()) }
+    var entries by remember { mutableStateOf(learning.load()) }
+    var noteTitle by remember { mutableStateOf("") }
+    var noteDetail by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        item { PageHeader("Settings", "Privacy, security and application details") }
+        item { PageHeader("Settings", "Privacy, learning and application details") }
         item { InfoCard("Creator", "Created by Kaisen. JARVIS is an independent project and is not affiliated with Anthropic or OpenAI.") }
-        item { InfoCard("Privacy", "Current prototype stores workspace projects and the code scratchpad locally on this device. No AI provider is connected.") }
-        item { InfoCard("Developer mode", "Owner-only developer controls require secure account authentication and are not enabled in this build.") }
+        item { InfoCard("Privacy", "Workspace files are accessed only in folders you select. Current project data and learning notes are stored locally on this device.") }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Approved learning notes", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Optional local memory for reusable project preferences and corrections", color = Muted, fontSize = 11.sp)
+                        }
+                        Switch(checked = learningEnabled, onCheckedChange = { enabled ->
+                            learning.setEnabled(enabled)
+                            learningEnabled = enabled
+                            entries = learning.load()
+                            status = if (enabled) "Learning notes enabled" else "Learning notes disabled and cleared"
+                        })
+                    }
+                    Text("JARVIS does not automatically read or train on your chats. Add only non-sensitive notes you choose to keep. This is local memory, not model retraining.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    if (learningEnabled) {
+                        OutlinedTextField(
+                            value = noteTitle, onValueChange = { noteTitle = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Note title") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = noteDetail, onValueChange = { noteDetail = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Reusable preference or correction") }, minLines = 3
+                        )
+                        Button(
+                            onClick = {
+                                if (learning.add(noteTitle, noteDetail)) {
+                                    entries = learning.load()
+                                    noteTitle = ""
+                                    noteDetail = ""
+                                    status = "Learning note saved on this device"
+                                }
+                            },
+                            enabled = noteTitle.isNotBlank() && noteDetail.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Save approved note") }
+                        Text("Saved notes (${entries.size})", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        entries.forEach { entry ->
+                            Row(
+                                Modifier.fillMaxWidth().background(Panel2, RoundedCornerShape(10.dp)).padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(entry.detail, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+                                }
+                                IconButton(onClick = {
+                                    learning.delete(entry.id)
+                                    entries = learning.load()
+                                }) { Icon(Icons.Default.DeleteOutline, null, tint = Muted) }
+                            }
+                        }
+                    }
+                    if (status.isNotBlank()) Text(status, color = Good, fontSize = 11.sp)
+                }
+            }
+        }
+        item { InfoCard("Developer mode", "Owner-only developer controls require secure account authentication and server-side authorization. They are not enabled in this build.") }
         item { InfoCard("Version", "JARVIS Android • 0.2.0-dev") }
-        item { InfoCard("Legal notice", "A complete privacy policy, terms, license inventory and compliance review are required before public release.") }
+        item { InfoCard("Legal notice", "A complete privacy policy, terms, license inventory and jurisdiction-specific legal review are required before public release.") }
     }
 }
 
