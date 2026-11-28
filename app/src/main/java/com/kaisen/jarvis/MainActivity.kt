@@ -236,10 +236,10 @@ private fun DesignScreen(modifier: Modifier = Modifier, projectKey: String? = nu
             (0 until array.length()).map { array.getJSONObject(it) }
         }.getOrDefault(emptyList()))
     }
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    var title by remember { mutableStateOf("") }
-    var brief by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
+    var selectedId by remember(projectKey) { mutableStateOf<String?>(null) }
+    var title by remember(projectKey) { mutableStateOf("") }
+    var brief by remember(projectKey) { mutableStateOf("") }
+    var saved by remember(projectKey) { mutableStateOf(false) }
     fun persist(next: List<JSONObject>) {
         val array = JSONArray()
         next.forEach { array.put(it) }
