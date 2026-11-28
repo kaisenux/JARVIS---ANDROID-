@@ -3,7 +3,6 @@ package com.kaisen.jarvis
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import com.google.firebase.FirebaseApp
 import com.firebase.ui.auth.FirebaseAuthUI
@@ -682,12 +680,19 @@ private fun SettingsScreen(modifier: Modifier = Modifier, onSignOut: () -> Unit 
     var noteTitle by remember { mutableStateOf("") }
     var noteDetail by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    val signOutScope = rememberCoroutineScope()
 
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Settings", "Privacy, learning and application details") }
         item { InfoCard("Creator", "Created by Kaisen. JARVIS is an independent project and is not affiliated with Anthropic or OpenAI.") }
         item {
-            Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = {
+                signOutScope.launch {
+                    runCatching { FirebaseAuthUI.getInstance().signOut(context) }
+                        .onSuccess { onSignOut() }
+                        .onFailure { status = it.message ?: "Could not sign out" }
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Logout, null)
                 Spacer(Modifier.width(8.dp))
                 Text("Sign out")
