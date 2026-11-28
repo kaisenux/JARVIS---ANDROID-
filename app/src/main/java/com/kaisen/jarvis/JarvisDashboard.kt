@@ -190,16 +190,15 @@ private fun HologramVisual(modifier: Modifier, pulse: Float) {
         for (i in 0..3) {
             drawCircle(DashBlue.copy(alpha = .22f - i * .035f), (76f + i * 7f) * scale, Offset(cx, cy + 8f * scale), style = Stroke(width = 1.dp.toPx()))
         }
-        val head = androidx.compose.ui.geometry.Rect(cx - 35f * scale, cy - 76f * scale, cx + 35f * scale, cy + 10f * scale)
-        drawOval(cyan, head, style = Stroke(width = 2.dp.toPx()))
-        drawOval(DashCyan.copy(alpha = .22f), androidx.compose.ui.geometry.Rect(cx - 29f * scale, cy - 69f * scale, cx + 29f * scale, cy + 4f * scale), style = Stroke(width = 1.dp.toPx()))
+        drawOval(cyan, topLeft = Offset(cx - 35f * scale, cy - 76f * scale), size = androidx.compose.ui.geometry.Size(70f * scale, 86f * scale), style = Stroke(width = 2.dp.toPx()))
+        drawOval(DashCyan.copy(alpha = .22f), topLeft = Offset(cx - 29f * scale, cy - 69f * scale), size = androidx.compose.ui.geometry.Size(58f * scale, 73f * scale), style = Stroke(width = 1.dp.toPx()))
         drawLine(DashCyan, Offset(cx - 13f * scale, cy - 26f * scale), Offset(cx - 4f * scale, cy - 26f * scale), 2.dp.toPx())
         drawLine(DashCyan, Offset(cx + 4f * scale, cy - 26f * scale), Offset(cx + 13f * scale, cy - 26f * scale), 2.dp.toPx())
         drawLine(DashCyan.copy(alpha = .75f), Offset(cx - 8f * scale, cy - 5f * scale), Offset(cx + 8f * scale, cy - 5f * scale), 1.5.dp.toPx())
         drawLine(DashBlue, Offset(cx - 14f * scale, cy + 10f * scale), Offset(cx - 14f * scale, cy + 29f * scale), 3.dp.toPx())
         drawLine(DashBlue, Offset(cx + 14f * scale, cy + 10f * scale), Offset(cx + 14f * scale, cy + 29f * scale), 3.dp.toPx())
-        drawArc(cyan, 205f, 130f, false, androidx.compose.ui.geometry.Rect(cx - 82f * scale, cy + 3f * scale, cx + 82f * scale, cy + 112f * scale), style = Stroke(width = 3.dp.toPx()))
-        drawArc(DashCyan.copy(alpha = .45f), 210f, 120f, false, androidx.compose.ui.geometry.Rect(cx - 65f * scale, cy + 15f * scale, cx + 65f * scale, cy + 102f * scale), style = Stroke(width = 1.dp.toPx()))
+        drawArc(cyan, 205f, 130f, false, topLeft = Offset(cx - 82f * scale, cy + 3f * scale), size = androidx.compose.ui.geometry.Size(164f * scale, 109f * scale), style = Stroke(width = 3.dp.toPx()))
+        drawArc(DashCyan.copy(alpha = .45f), 210f, 120f, false, topLeft = Offset(cx - 65f * scale, cy + 15f * scale), size = androidx.compose.ui.geometry.Size(130f * scale, 87f * scale), style = Stroke(width = 1.dp.toPx()))
         for (i in -4..4) {
             val y = cy + i * 8f * scale
             drawLine(DashCyan.copy(alpha = .13f), Offset(cx - 31f * scale, y), Offset(cx + 31f * scale, y), 1.dp.toPx())
