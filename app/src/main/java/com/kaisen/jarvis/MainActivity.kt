@@ -642,6 +642,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
     }
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Plugin Center", "Import and inspect JARVIS plugin manifests") }
+        item { ApiPluginManagerPanel() }
         item { InfoCard("Permission-controlled registry", "You can approve or revoke requested permissions per plugin. These approvals are recorded locally but do not execute code or activate integrations. Only reviewed built-in adapters can later use an approved permission.") }
         item {
             Button(onClick = { importManifest.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) {
