@@ -74,12 +74,11 @@ class OpenAiToolAdapter(
                 else -> messagesJson.put(JSONObject().put("role", message.role).put("content", message.content))
             }
         }
-        val body = JSONObject().put("model", model).put("messages", messagesJson)
-            .put("tool_choice", "auto").put("stream", false)
+        val body = JSONObject().put("model", model).put("messages", messagesJson).put("stream", false)
         if (tools.isNotEmpty()) {
             val toolArray = JSONArray()
             tools.forEach { toolArray.put(ExternalToolImporters.toOpenAiFunction(it)) }
-            body.put("tools", toolArray)
+            body.put("tools", toolArray).put("tool_choice", "auto")
         }
         val raw = post(endpoint, apiKey, body, "Bearer")
         val message = raw.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
@@ -93,7 +92,8 @@ class OpenAiToolAdapter(
             }
             ProviderToolCall(call.optString("id"), function.optString("name"), args)
         }
-        ProviderToolTurn(message.optString("content"), calls, message)
+        val content = message.opt("content")
+        ProviderToolTurn(if (content == null || content == JSONObject.NULL) "" else content.toString(), calls, message)
     }
 
     override fun appendToolResults(
