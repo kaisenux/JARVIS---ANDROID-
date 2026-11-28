@@ -652,6 +652,8 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Plugin Center", "Discover, install and manage integrations") }
         item { PluginMarketplacePanel() }
+        item { WebPluginDirectoryPanel() }
+        item { SkillCenterPanel() }
         item { ApiPluginManagerPanel() }
         item { McpServerManagerPanel() }
         item { InfoCard("Permission-controlled registry", "You can approve or revoke requested permissions per plugin. These approvals are recorded locally but do not execute code or activate integrations. Only reviewed built-in adapters can later use an approved permission.") }
