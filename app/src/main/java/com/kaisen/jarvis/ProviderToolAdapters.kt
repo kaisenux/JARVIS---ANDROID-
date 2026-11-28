@@ -271,6 +271,11 @@ object ProviderToolOrchestrator {
             require(turn.toolCalls.size <= MAX_TOOLS_PER_ROUND) { "Provider requested too many tool calls." }
             val results = mutableListOf<Pair<ProviderToolCall, String>>()
             for (call in turn.toolCalls) {
+                if (call.id.isBlank() || call.id.length > 128 ||
+                    !call.name.matches(Regex("[A-Za-z][A-Za-z0-9_.-]{0,63}"))) {
+                    results.add(call to "Provider returned an invalid tool-call identifier or name.")
+                    continue
+                }
                 val tool = tools.firstOrNull { it.name == call.name }
                 if (tool == null) {
                     results.add(call to "Tool not found or not enabled.")
