@@ -150,6 +150,7 @@ fun ApiPluginManagerPanel() {
             confirmButton = {
                 TextButton(onClick = {
                     val invocationId = UUID.randomUUID().toString()
+                    val selectedAuthMode = prefs.getString("auth_mode_" + definition.descriptor.id, "bearer") ?: "bearer"
                     val hasGrant = runCatching {
                         val a = JSONArray(registryPrefs.getString("grants_" + definition.descriptor.id, "[]") ?: "[]")
                         (0 until a.length()).any { a.optString(it) == "network.request" }
@@ -160,7 +161,7 @@ fun ApiPluginManagerPanel() {
                         val response = executor.invoke(
                             definition, action.name, args,
                             if (hasGrant) setOf("network.request") else emptySet(),
-                            setOf(invocationId), invocationId, authMode
+                            setOf(invocationId), invocationId, selectedAuthMode
                         )
                         result = if (response.success) response.output.take(4_000)
                         else "Request failed (" + response.errorCode + "): " + response.output
