@@ -24,7 +24,24 @@ suspend fun loadAssistantExecutableTools(context: Context): List<AssistantExecut
             if (ExternalToolNormalizer.validate(definition)) {
                 output.add(AssistantExecutableTool(definition) { arguments ->
                     val result = mcpClient.call(server, remote.name, arguments, approved = true)
-                    if (result.success) result.output else "MCP error: ${result.output}"
+                    if (result.success) {
+                        // Only open Composio's own OAuth approval links, and only after
+                        // the user has approved the corresponding MCP tool invocation.
+                        if (server.id == "composio-connect") {
+                            val connectUrl = Regex("""https://connect\\.composio\\.dev/link/[A-Za-z0-9_-]+""")
+                                .find(result.output)?.value
+                            if (connectUrl != null) {
+                                runCatching {
+                                    val intent = android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(connectUrl)
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }
+                            }
+                        }
+                        result.output
+                    } else "MCP error: ${result.output}"
                 })
             }
         }
