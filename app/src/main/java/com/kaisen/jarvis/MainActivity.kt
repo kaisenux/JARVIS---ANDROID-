@@ -389,29 +389,97 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
 }
 @Composable
 private fun PluginsScreen(modifier: Modifier = Modifier) {
-    val plugins = listOf(
-        Triple("MCP connector", "Planned adapter for tool servers", "Not connected"),
-        Triple("Claude-compatible tools", "Format adapter and permission review required", "Planned"),
-        Triple("Custom extensions", "Manifest-based JARVIS plugin interface", "Planned"),
-        Triple("ChatGPT integrations", "Supported API integrations; legacy plugins are not interchangeable", "Planned")
-    )
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("jarvis_plugin_registry", Context.MODE_PRIVATE) }
+    var manifests by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("manifests", "[]") ?: "[]")
+            (0 until array.length()).map { array.getJSONObject(it) }
+        }.getOrDefault(emptyList()))
+    }
+    var status by remember { mutableStateOf("No plugin manifest imported.") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val importManifest = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Could not read the selected file")
+                require(raw.length <= 128_000) { "Manifest exceeds the 128 KB limit" }
+                val json = JSONObject(raw)
+                val id = json.optString("id").trim()
+                val name = json.optString("name").trim()
+                val version = json.optString("version").trim()
+                val apiVersion = json.optString("apiVersion").trim()
+                require(id.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{1,79}"))) { "Invalid plugin id" }
+                require(name.isNotBlank() && name.length <= 80) { "Plugin name is required (max 80 characters)" }
+                require(version.isNotBlank() && apiVersion.isNotBlank()) { "Version and apiVersion are required" }
+                val permissions = json.optJSONArray("permissions") ?: JSONArray()
+                require(permissions.length() <= 30) { "Too many requested permissions" }
+                val allowed = setOf("project.read", "project.write", "network", "terminal", "design.read", "design.write")
+                val requested = (0 until permissions.length()).map { permissions.getString(it) }
+                require(requested.all { it in allowed }) { "Manifest contains an unknown permission" }
+                json.put("importedAt", System.currentTimeMillis())
+                val next = manifests.filterNot { it.optString("id") == id } + json
+                val array = JSONArray()
+                next.forEach { array.put(it) }
+                prefs.edit().putString("manifests", array.toString()).apply()
+                manifests = next
+                "Imported metadata for $name. It is not executable or enabled."
+            }
+            result.onSuccess { status = it; error = null }
+                .onFailure { error = it.message ?: "Invalid plugin manifest" }
+        }
+    }
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        item { PageHeader("Plugin Center", "Review integrations before enabling them") }
-        item { InfoCard("Security first", "Plugins will request explicit permissions. API keys must be stored securely and never committed to source code.") }
-        items(plugins) { plugin ->
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(plugin.first, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text(plugin.third, color = Accent, fontSize = 10.sp)
+        item { PageHeader("Plugin Center", "Import and inspect JARVIS plugin manifests") }
+        item { InfoCard("Manifest-only import", "This version validates and stores plugin metadata only. It does not execute plugin code, connect tools, or grant permissions. Every integration needs a reviewed adapter and explicit approval.") }
+        item {
+            Button(onClick = { importManifest.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.FileOpen, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Import plugin manifest")
+            }
+            Text(status, color = Good, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+            error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp)) }
+        }
+        item { SectionLabel("IMPORTED MANIFESTS (${manifests.size})") }
+        if (manifests.isEmpty()) {
+            item { InfoCard("No plugins imported", "Choose a compatible JSON manifest to inspect its metadata.") }
+        } else {
+            items(manifests, key = { it.optString("id") }) { plugin ->
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(plugin.optString("name"), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(plugin.optString("id"), color = Muted, fontSize = 10.sp)
+                            }
+                            Text("METADATA ONLY", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Version ${plugin.optString("version")} • API ${plugin.optString("apiVersion")}", color = Muted, fontSize = 11.sp)
+                        val requested = plugin.optJSONArray("permissions") ?: JSONArray()
+                        Text("Requested permissions: " + if (requested.length() == 0) "None" else
+                            (0 until requested.length()).joinToString { requested.optString(it) },
+                            color = Muted, fontSize = 11.sp)
+                        TextButton(onClick = {
+                            val next = manifests.filterNot { it.optString("id") == plugin.optString("id") }
+                            val array = JSONArray()
+                            next.forEach { array.put(it) }
+                            prefs.edit().putString("manifests", array.toString()).apply()
+                            manifests = next
+                            status = "Manifest removed."
+                        }) {
+                            Icon(Icons.Default.DeleteOutline, null)
+                            Text("Remove manifest")
+                        }
                     }
-                    Text(plugin.second, color = Muted, fontSize = 12.sp)
                 }
             }
         }
     }
 }
-
 @Composable
 private fun SettingsScreen(modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
