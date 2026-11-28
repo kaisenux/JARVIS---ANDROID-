@@ -155,5 +155,8 @@ private fun accessibilityIsEnabled(context: Context): Boolean {
     val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
     val splitter = TextUtils.SimpleStringSplitter(':')
     splitter.setString(enabled)
-    return splitter.any { it.equals(expected, ignoreCase = true) }
+    while (splitter.hasNext()) {
+        if (splitter.next().equals(expected, ignoreCase = true)) return true
+    }
+    return false
 }
