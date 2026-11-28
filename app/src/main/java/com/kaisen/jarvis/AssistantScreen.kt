@@ -1,0 +1,214 @@
+package com.kaisen.jarvis
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+private val APanel = Color(0xFF121722)
+private val AAccent = Color(0xFF91A7FF)
+private val AMuted = Color(0xFF9AA4B5)
+private data class AConfig(val endpoint: String, val model: String)
+private data class AMessage(val role: String, val content: String)
+
+private class AStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_provider_config", Context.MODE_PRIVATE)
+    private val alias = "jarvis_provider_key_v1"
+    fun config() = AConfig(prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1", prefs.getString("model", "") ?: "")
+    fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return gen.generateKey()
+    }
+    fun save(endpoint: String, model: String, secret: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(secret.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString("endpoint", endpoint).putString("model", model)
+            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+    fun secret(): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)))
+        return String(cipher.doFinal(Base64.decode(prefs.getString("cipher", ""), Base64.NO_WRAP)), Charsets.UTF_8)
+    }
+    fun clear() {
+        prefs.edit().clear().apply()
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias) }
+    }
+}
+
+private object AClient {
+    fun endpoint(raw: String): String {
+        val uri = URI(raw.trim())
+        require(uri.scheme.equals("https", true)) { "Provider URL must use HTTPS." }
+        val host = uri.host?.lowercase() ?: error("Enter a valid provider URL.")
+        require(host != "localhost" && !host.endsWith(".localhost") && !host.endsWith(".local")) { "Local endpoints are not supported." }
+        require(!host.matches(Regex("(10\\..*|192\\.168\\..*|172\\.(1[6-9]|2[0-9]|3[0-1])\\..*|127\\..*|0\\..*)"))) { "Private network addresses are not supported." }
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null) { "Remove credentials, query parameters and fragments from the URL." }
+        return raw.trim().trimEnd('/')
+    }
+    fun send(cfg: AConfig, secret: String, history: List<AMessage>): String {
+        require(cfg.model.isNotBlank()) { "Set a model ID in provider settings." }
+        require(secret.isNotBlank()) { "Add an API key in provider settings." }
+        val base = endpoint(cfg.endpoint)
+        val target = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+        val arr = JSONArray()
+        history.takeLast(16).forEach { arr.put(JSONObject().put("role", it.role).put("content", it.content.take(6000))) }
+        val body = JSONObject().put("model", cfg.model).put("messages", arr).put("stream", false)
+        val conn = (URL(target).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 60000; doOutput = true
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $secret")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText().take(1_000_000) } ?: ""
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
+                error(detail?.takeIf { it.isNotBlank() }?.take(250) ?: "Provider returned HTTP $code.")
+            }
+            return JSONObject(raw).getJSONArray("choices").getJSONObject(0)
+                .getJSONObject("message").getString("content").trim()
+                .ifBlank { "Provider returned an empty response." }
+        } finally { conn.disconnect() }
+    }
+}
+
+@Composable
+fun AssistantScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = remember(context) { AStore(context) }
+    val scope = rememberCoroutineScope()
+    var cfg by remember { mutableStateOf(store.config()) }
+    var connected by remember { mutableStateOf(store.hasKey()) }
+    var history by remember { mutableStateOf(listOf<AMessage>()) }
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var settings by remember { mutableStateOf(!connected) }
+
+    Column(modifier.fillMaxSize().background(Color(0xFF080A0F)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(if (connected) "Provider: \${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
+            }
+            IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
+        }
+        if (!connected) {
+            Card(colors = CardDefaults.cardColors(containerColor = APanel)) {
+                Column(Modifier.padding(15.dp)) {
+                    Text("Connect an AI provider", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Supports HTTPS services using the OpenAI-compatible chat completions format. Add your own provider URL, model and key.", color = AMuted, fontSize = 12.sp)
+                    Button(onClick = { settings = true }) { Text("Configure provider") }
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+            if (history.isEmpty()) item { Text("Ask about coding, design, planning or general topics. Provider terms and age requirements apply.", color = AMuted, fontSize = 12.sp) }
+            items(history) { msg ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.role == "user") Arrangement.End else Arrangement.Start) {
+                    Column(Modifier.widthIn(max = 310.dp).background(if (msg.role == "user") Color(0xFF202B43) else APanel, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                        Text(if (msg.role == "user") "YOU" else "JARVIS", color = AAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(msg.content, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+                    }
+                }
+            }
+            if (busy) item { Text("JARVIS is thinking…", color = AAccent, fontSize = 12.sp) }
+        }
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF9999), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Message JARVIS…") }, maxLines = 4, enabled = !busy)
+            IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
+                val prompt = input.trim(); input = ""; error = ""
+                val next = history + AMessage("user", prompt); history = next; busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { runCatching { AClient.send(cfg, store.secret(), next) } }
+                    result.onSuccess { history = history + AMessage("assistant", it) }
+                        .onFailure { error = it.message ?: "Provider request failed." }
+                    busy = false
+                }
+            }) { Icon(Icons.Default.Send, "Send", tint = AAccent) }
+        }
+    }
+
+    if (settings) {
+        var endpoint by remember(cfg) { mutableStateOf(cfg.endpoint) }
+        var model by remember(cfg) { mutableStateOf(cfg.model) }
+        var secret by remember { mutableStateOf("") }
+        var validation by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (connected) settings = false },
+            title = { Text("Provider settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(endpoint, { endpoint = it }, label = { Text("HTTPS base URL") }, singleLine = true)
+                    OutlinedTextField(model, { model = it }, label = { Text("Model ID") }, singleLine = true)
+                    OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New API key (blank keeps current)" else "API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    Text("Your key is encrypted with Android Keystore and sent only to the configured provider. Never paste it into chat.", color = AMuted, fontSize = 10.sp)
+                    if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF9999), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val safe = AClient.endpoint(endpoint)
+                        require(model.isNotBlank()) { "Model ID is required." }
+                        val finalSecret = secret.ifBlank { if (connected) store.secret() else error("API key is required.") }
+                        store.save(safe, model.trim(), finalSecret)
+                        cfg = store.config(); connected = true; settings = false; validation = ""
+                    }.onFailure { validation = it.message ?: "Invalid settings." }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    if (connected) TextButton(onClick = {
+                        store.clear(); connected = false; cfg = store.config(); history = emptyList(); settings = false
+                    }) { Text("Remove key") }
+                    TextButton(onClick = { if (connected) settings = false }) { Text("Cancel") }
+                }
+            },
+            containerColor = APanel
+        )
+    }
+}
