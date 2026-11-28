@@ -128,7 +128,11 @@ fun McpServerManagerPanel() {
                     pending = null
                     busyId = server.id
                     scope.launch {
-                        val response = client.call(server, tool.name, args, approved = true)
+                        val validArguments = ExternalToolNormalizer.validateArguments(
+                            NormalizedExternalTool("mcp", tool.name, tool.description, tool.inputSchemaJson), args
+                        )
+                        val response = if (validArguments) client.call(server, tool.name, args, approved = true)
+                        else McpCallResult(false, "Arguments do not match this tool's input schema.", "invalid_arguments")
                         callResult = if (response.success) response.output.take(4_000)
                         else "MCP error (${response.errorCode}): ${response.output}"
                         busyId = null
