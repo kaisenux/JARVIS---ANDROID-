@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ApiPluginManifestParserTest {\n    private fun expectInvalid(block: () -> Unit) {\n        assertTrue("Expected invalid manifest", runCatching(block).isFailure)\n    }
+class ApiPluginManifestParserTest {
+    private fun expectInvalid(block: () -> Unit) {
+        assertTrue("Expected invalid manifest", runCatching(block).isFailure)
+    }
     private fun manifest(
         baseUrl: String = "https://api.example.com/v1",
         actionPath: String = "/notes"
