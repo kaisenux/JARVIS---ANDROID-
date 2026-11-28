@@ -1,6 +1,6 @@
 # JARVIS Plugin Manifest (Early Import Format)
 
-JARVIS imports plugin metadata for inspection. Importing a manifest does not install, enable, execute, or connect a plugin.
+JARVIS imports plugin metadata for inspection. Importing a manifest does not install, enable, execute, connect a plugin or grant any permission.
 
 ## Accepted JSON fields
 
@@ -10,7 +10,7 @@ JARVIS imports plugin metadata for inspection. Importing a manifest does not ins
   "name": "Example Tool",
   "version": "1.0.0",
   "apiVersion": "1",
-  "permissions": ["project.read", "network"]
+  "permissions": ["project.read", "network.request"]
 }
 ```
 
@@ -23,8 +23,10 @@ JARVIS imports plugin metadata for inspection. Importing a manifest does not ins
 
 - `project.read`
 - `project.write`
-- `network`
-- `terminal`
+- `project.delete`
+- `terminal.execute`
+- `network.request`
+- `content.publish`
 - `design.read`
 - `design.write`
 
@@ -32,6 +34,6 @@ Unknown permissions are rejected. The imported JSON is limited to 128 KB. These 
 
 ## Runtime status
 
-No plugin runtime or compatibility adapter is included yet. Claude tool definitions, MCP servers and ChatGPT integrations require separate reviewed adapters; they are not automatically interchangeable.
+No plugin runtime or compatibility adapter is included yet. Claude tool definitions, MCP servers and ChatGPT integrations require separate reviewed adapters; they are not automatically interchangeable. Historical ChatGPT plugins are not assumed to be directly compatible.
 
 Before runtime support is added, JARVIS must implement publisher/source display, signature or provenance checks, explicit per-permission approval, revocation, secure credential storage, network restrictions, execution isolation, audit logs and regression tests. Arbitrary downloaded code must never run inside the main app process.

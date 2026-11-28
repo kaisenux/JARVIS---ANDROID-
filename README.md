@@ -5,46 +5,56 @@ A native Android workspace for coding and visual design, created by Kaisen.
 ## Current build: 0.2.0-dev
 
 Implemented in the current source:
-- Kotlin + Jetpack Compose Android shell with five tabs.
-- Create and locally persist Code and Design project metadata.
-- Local multi-file code editor with create, open, edit, save and delete operations (stored in app-private preferences; not a filesystem project tree).
-- Design brief editor with persistent on-device storage.
-- Plugin manifest import with size, identifier, required-field and permission-name validation; manifests can be inspected and removed. Imported manifests are metadata only and are not executable.
-- Settings screen with current privacy and release limitations.
-- GitHub Actions workflow that builds and uploads a debug APK.
+- Native Kotlin + Jetpack Compose app with Home, Design, Code, Plugins and Settings tabs.
+- Locally persisted Code and Design project metadata.
+- Multi-file local editor with create, open, edit, save and delete.
+- Android Storage Access Framework folder selection. The Code Workspace can list top-level files, open them and save edits only in a folder the user explicitly selects.
+- Persistent design briefs with create, edit and delete.
+- Plugin manifest import with size, identifier, required-field and permission-name validation. Imported manifests are metadata only and cannot execute.
+- Agent policy checks for read, write, delete, command, network and publish operations.
+- Restricted workspace tool executor for reading, writing and deleting named files inside the selected folder. Writes and deletions require explicit approval. No shell or arbitrary path execution is provided.
+- Optional local learning notes. Users must enable the feature and manually add notes; disabling it clears the notes. This is not automatic chat ingestion or model retraining.
+- GitHub Actions runs unit tests and assembles a debug APK.
 
-Not yet implemented:
-- AI model connection or autonomous coding agent.
-- Filesystem-backed project browser, terminal, test runner or Git operations.
-- Visual design canvas, image generation or asset export.
-- Plugin execution/runtime, Claude or ChatGPT compatibility adapters.
-- Cloud sync, persistent learning, secure owner login or privileged developer mode.
-- Full privacy policy, terms and jurisdiction-specific legal review.
+## Not yet implemented
+
+- AI provider connection, chat interface, autonomous agent loop or model switching.
+- Terminal, test runner, Git operations, project-wide recursive browsing or command sandbox.
+- Visual design canvas, asset library, image generation or design export.
+- Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox.
+- Automatic learning from conversations, skill generation/versioning, session memory or cloud sync.
+- Secure owner authentication, server-side developer authorization or audit service.
+- Complete privacy policy, terms, dependency/license audit and jurisdiction-specific legal review.
 
 ## Build
 
-The GitHub Actions workflow uses JDK 17 and Gradle 8.9:
+GitHub Actions uses JDK 17 and Gradle 8.9:
 
 ```bash
-gradle --no-daemon assembleDebug
+gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`. The workflow uploads it as the `JARVIS-debug-apk` artifact when a build succeeds.
+APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow runs upload the `JARVIS-debug-apk` artifact.
 
 ## Project structure
 
 - `app`: Android UI and application entry point.
-- `docs/ARCHITECTURE.md`: planned module boundaries and agent architecture.
-- `docs/SECURITY.md`: security baseline and testing plan.
-- `docs/PLUGIN_FORMAT.md`: draft JARVIS plugin manifest and compatibility rules.
+- `WorkspaceStorage.kt`: scoped access to a user-selected Android document tree.
+- `WorkspaceToolExecutor.kt`: permission-gated named-file operations.
+- `LearningStore.kt`: opt-in local learning notes.
+- `AgentPolicy.kt`: pure permission and approval decisions.
+- `docs/ARCHITECTURE.md`: module boundaries and agent architecture.
+- `docs/SECURITY.md`: security baseline and test plan.
+- `docs/PLUGIN_FORMAT.md`: early JARVIS plugin manifest format.
 
 ## Security principles
 
 - Never commit API keys, tokens, signing keys or personal credentials.
-- Require explicit permission before plugins access files, network services or execute tools.
-- Keep privileged developer controls behind real authentication and authorization.
-- Treat imported plugin instructions and project files as untrusted input.
-- Test changes before marking features complete.
+- Use the Android folder picker; do not request broad storage access.
+- Require explicit approval for file writes and deletions.
+- Imported manifests are metadata only and do not grant permissions.
+- Treat project files, model output and plugin data as untrusted.
+- Do not claim features are complete until automated and device-level tests pass.
 
 ## Project identity
 

@@ -2,41 +2,46 @@
 
 ## Current application
 
-- **Platform:** native Android, Kotlin, Jetpack Compose.
+- **Platform:** native Android, Kotlin and Jetpack Compose.
 - **Package:** `com.kaisen.jarvis`.
 - **Minimum Android:** API 26.
 - **UI:** Home, Design, Code, Plugins and Settings.
-- **Local persistence:** Android SharedPreferences for project metadata and the code scratchpad.
-- **Build:** GitHub Actions assembles a debug APK.
+- **Local persistence:** SharedPreferences for project metadata, code drafts, design briefs and opt-in learning notes.
+- **External files:** Android Storage Access Framework; the user explicitly chooses a document tree and JARVIS persists only that granted URI.
+- **Build:** GitHub Actions runs unit tests and assembles a debug APK.
 
-## Planned modular boundaries
+## Module boundaries and status
 
 | Module | Responsibility | Status |
 |---|---|---|
-| app | Android entry point and navigation | Foundation |
-| workspace | Project metadata, files and workspace lifecycle | Local metadata prototype |
-| design | Canvas, assets, reusable components and export | Brief editor only |
-| agent-core | Planning, tool routing, approvals and session state | Not implemented |
+| app | Android entry point, navigation and screens | Working foundation |
+| workspace | Local drafts and selected-folder file operations | Partial; top-level files only |
+| design | Design briefs, canvas and assets | Brief CRUD implemented; canvas pending |
+| agent-core | Planning, tool routing, approvals and sessions | Policy layer implemented; no model-driven loop |
 | providers | Model-provider adapters | Not implemented |
-| runtime | Sandboxed commands, filesystem and test execution | Not implemented |
-| plugins | Manifest parsing, compatibility and permission grants | UI placeholder |
-| memory | User-approved memory and project knowledge | Not implemented |
-| security | Owner authentication, secret storage and audit events | Not implemented |
+| runtime | Filesystem tools, command isolation and tests | Named-file tools implemented; shell/runtime isolation pending |
+| plugins | Manifest parsing, compatibility and permission grants | Metadata import only |
+| memory | User-approved memory and project knowledge | Manual opt-in notes implemented; automatic learning pending |
+| security | Owner authentication, secret storage and audit events | Baseline policy only; secure owner service pending |
 
 ## Engineering rules
 
 1. Keep provider-specific code behind adapters.
-2. Treat imported plugin manifests and model output as untrusted input.
-3. Require explicit approval for file writes, network access, command execution and sensitive actions.
+2. Treat imported manifests, project files and model output as untrusted input.
+3. Require explicit approval for file writes, deletions, network access, command execution and publishing.
 4. Keep secrets out of source control, logs, crash reports and exported project archives.
-5. Do not run arbitrary plugin code inside the app process.
+5. Never execute arbitrary downloaded plugin code inside the main app process.
 6. Add unit and integration tests for every security-sensitive boundary.
 7. Mark a capability complete only after automated and device-level tests pass.
 
+## Current workspace tool boundary
+
+`WorkspaceToolExecutor` supports read, write and delete for a single file name in the user-selected document tree. It does not accept arbitrary filesystem paths, recurse into subfolders, execute shell commands or make network requests. Reads require `project.read`; writes require `project.write` plus an approval for the operation ID; deletes require `project.delete` plus explicit approval.
+
 ## Planned agent execution model
 
-A future agent request should be represented as a structured plan. Each proposed operation includes its tool, target, requested permissions, expected effects and rollback strategy. The user reviews the plan before execution. Terminal execution must run in an isolated workspace with resource limits and no implicit access to unrelated device data.
+An agent request should become a structured plan. Each proposed operation includes its tool, target, requested permissions, expected effects and rollback strategy. The user reviews side-effecting operations before execution. Future terminal execution must run in an isolated workspace with resource limits and no implicit access to unrelated device data.
 
 ## Current limitations
 
-This repository currently contains a functional navigation shell, local project list, design-brief form and local code scratchpad. It does not yet contain an AI model connection, agent loop, terminal, project filesystem editor, Git client, design canvas, plugin runtime or cloud sync.
+No AI provider, chat loop, terminal, test runner, Git client, design canvas, executable plugin runtime, cloud sync or server-side owner authorization is connected yet.
