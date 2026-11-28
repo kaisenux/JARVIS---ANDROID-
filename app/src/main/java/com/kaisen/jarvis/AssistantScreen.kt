@@ -1,6 +1,10 @@
 package com.kaisen.jarvis
 
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -13,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -138,6 +144,19 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     val store = remember(context) { AStore(context) }
     val historyStore = remember(context) { AHistoryStore(context) }
     val scope = rememberCoroutineScope()
+    var speechError by remember { mutableStateOf("") }
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember(context) { TextToSpeech(context) { result ->
+        ttsReady = result == TextToSpeech.SUCCESS
+        if (result == TextToSpeech.SUCCESS) runCatching { ttsReady = ttsReady && tts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_MISSING_DATA }
+    } }
+    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    val speechInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) input = listOf(input, spoken).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
     var cfg by remember { mutableStateOf(store.config()) }
     var connected by remember { mutableStateOf(store.hasKey()) }
     var history by remember { mutableStateOf(historyStore.load()) }
@@ -172,14 +191,27 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                     Column(Modifier.widthIn(max = 310.dp).background(if (msg.role == "user") Color(0xFF202B43) else APanel, RoundedCornerShape(14.dp)).padding(12.dp)) {
                         Text(if (msg.role == "user") "YOU" else "JARVIS", color = AAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text(msg.content, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+                        if (msg.role == "assistant") TextButton(onClick = { if (ttsReady) tts.speak(msg.content, TextToSpeech.QUEUE_FLUSH, null, msg.hashCode().toString()) }, enabled = ttsReady) { Icon(Icons.Default.VolumeUp, null); Text("Read aloud") }
                     }
                 }
             }
             if (busy) item { Text("JARVIS is thinking…", color = AAccent, fontSize = 12.sp) }
         }
         if (requestError.isNotBlank()) Text(requestError, color = Color(0xFFFF9999), fontSize = 11.sp)
+        if (speechError.isNotBlank()) Text(speechError, color = Color(0xFFFF9999), fontSize = 10.sp)
         Row(verticalAlignment = Alignment.Bottom) {
             OutlinedTextField(input, { input = it }, Modifier.weight(1f), placeholder = { Text("Message JARVIS…") }, maxLines = 4, enabled = !busy)
+            IconButton(enabled = !busy, onClick = {
+                runCatching {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+                    }
+                    speechInput.launch(intent)
+                    speechError = ""
+                }.onFailure { speechError = "Speech recognition is unavailable on this device." }
+            }) { Icon(Icons.Default.Mic, "Voice input", tint = AAccent) }
             IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
                 val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
