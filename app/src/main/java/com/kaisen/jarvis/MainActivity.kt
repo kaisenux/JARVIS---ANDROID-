@@ -112,10 +112,15 @@ private fun JarvisApp(store: ProjectStore) {
                 }
             ) { padding ->
                 when (selectedTab) {
-                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true }) { project ->
-                        activeProject = project
-                        selectedTab = if (project.type == "Design") 2 else 3
-                    }
+                    0 -> JarvisDashboard(
+                        projects = projects,
+                        onNavigate = { selectedTab = it },
+                        onCreateProject = { showCreate = true },
+                        onOpenProject = { project ->
+                            activeProject = project
+                            selectedTab = if (project.type == "Design") 2 else 3
+                        }
+                    )
                     1 -> AssistantScreen(Modifier.padding(padding))
                     2 -> VisualDesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     3 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
