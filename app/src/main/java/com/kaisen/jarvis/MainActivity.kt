@@ -93,6 +93,7 @@ private fun JarvisApp(store: ProjectStore) {
                             "Design" to Icons.Default.AutoAwesome,
                             "Code" to Icons.Default.Code,
                             "Plugins" to Icons.Default.Extension,
+                            "Vision" to Icons.Default.Visibility,
                             "Settings" to Icons.Default.Settings
                         )
                         items.forEachIndexed { index, item ->
@@ -125,6 +126,7 @@ private fun JarvisApp(store: ProjectStore) {
                     2 -> VisualDesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     3 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     4 -> PluginsScreen(Modifier.padding(padding))
+                    5 -> VisionScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
                 }
             }
