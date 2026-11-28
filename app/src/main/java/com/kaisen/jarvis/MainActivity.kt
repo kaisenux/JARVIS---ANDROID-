@@ -596,6 +596,17 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
     }
     var status by remember { mutableStateOf("No plugin manifest imported.") }
     var importError by remember { mutableStateOf<String?>(null) }
+    fun loadGranted(pluginId: String): Set<String> = runCatching {
+        val array = JSONArray(prefs.getString("grants_" + pluginId, "[]") ?: "[]")
+        (0 until array.length()).map { array.getString(it) }.toSet()
+    }.getOrDefault(emptySet())
+
+    fun saveGranted(pluginId: String, granted: Set<String>) {
+        val array = JSONArray()
+        granted.sorted().forEach { array.put(it) }
+        prefs.edit().putString("grants_" + pluginId, array.toString()).apply()
+    }
+
     val importManifest = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -631,7 +642,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
     }
     LazyColumn(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item { PageHeader("Plugin Center", "Import and inspect JARVIS plugin manifests") }
-        item { InfoCard("Manifest-only import", "This version validates and stores plugin metadata only. It does not execute plugin code, connect tools, or grant permissions. Every integration needs a reviewed adapter and explicit approval.") }
+        item { InfoCard("Permission-controlled registry", "You can approve or revoke requested permissions per plugin. These approvals are recorded locally but do not execute code or activate integrations. Only reviewed built-in adapters can later use an approved permission.") }
         item {
             Button(onClick = { importManifest.launch(arrayOf("application/json", "text/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.FileOpen, null)
@@ -657,16 +668,41 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
                         }
                         Text("Version ${plugin.optString("version")} • API ${plugin.optString("apiVersion")}", color = Muted, fontSize = 11.sp)
                         val requested = plugin.optJSONArray("permissions") ?: JSONArray()
-                        Text("Requested permissions: " + if (requested.length() == 0) "None" else
-                            (0 until requested.length()).joinToString { requested.optString(it) },
-                            color = Muted, fontSize = 11.sp)
+                        val pluginId = plugin.optString("id")
+                        var granted by remember(pluginId) { mutableStateOf(loadGranted(pluginId)) }
+                        Text("Permission approvals (local only)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        if (requested.length() == 0) {
+                            Text("This plugin requests no permissions.", color = Muted, fontSize = 11.sp)
+                        } else {
+                            (0 until requested.length()).forEach { permissionIndex ->
+                                val permission = requested.optString(permissionIndex)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(permission, color = Muted, fontSize = 11.sp)
+                                        Text(if (permission in granted) "Approved locally" else "Not approved",
+                                            color = if (permission in granted) Good else Muted, fontSize = 9.sp)
+                                    }
+                                    Switch(
+                                        checked = permission in granted,
+                                        onCheckedChange = { enabled ->
+                                            val next = if (enabled) granted + permission else granted - permission
+                                            granted = next
+                                            saveGranted(pluginId, next)
+                                            status = if (enabled) "Permission approved locally: $permission" else "Permission revoked: $permission"
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Text("Approvals do not run plugin code or authorize external actions in this build.",
+                            color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                         TextButton(onClick = {
-                            val next = manifests.filterNot { it.optString("id") == plugin.optString("id") }
+                            val next = manifests.filterNot { it.optString("id") == pluginId }
                             val array = JSONArray()
                             next.forEach { array.put(it) }
-                            prefs.edit().putString("manifests", array.toString()).apply()
+                            prefs.edit().remove("grants_" + pluginId).putString("manifests", array.toString()).apply()
                             manifests = next
-                            status = "Manifest removed."
+                            status = "Manifest and its local permission approvals removed."
                         }) {
                             Icon(Icons.Default.DeleteOutline, null)
                             Text("Remove manifest")
