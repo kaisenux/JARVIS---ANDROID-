@@ -34,7 +34,7 @@ fun WebPluginDirectoryPanel() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("jarvis_api_plugins", 0) }
     val scope = rememberCoroutineScope()
-    var indexUrl by remember { mutableStateOf("https://raw.githubusercontent.com/kaisenux/jarvis-plugin-index/main/index.json") }
+    var indexUrl by remember { mutableStateOf("") }
     var items by remember { mutableStateOf(emptyList<RemotePluginItem>()) }
     var search by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -46,7 +46,7 @@ fun WebPluginDirectoryPanel() {
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("Web Plugin Directory", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Text("Connect a web-hosted JSON index to discover plugins. Each listed manifest is downloaded as data, validated, and installed as a declarative HTTPS connector only.", color = Color(0xFF9AA4B5), fontSize = 11.sp)
-        OutlinedTextField(indexUrl, { indexUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS catalog index URL") }, singleLine = true)
+        OutlinedTextField(indexUrl, { indexUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS catalog index URL") }, placeholder = { Text("https://example.com/plugins/index.json") }, singleLine = true)
         Button(onClick = {
             loading = true
             status = "Loading directory…"
