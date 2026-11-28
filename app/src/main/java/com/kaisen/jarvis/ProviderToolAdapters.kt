@@ -58,15 +58,11 @@ class OpenAiToolAdapter(
         messages.forEach { message ->
             when (message.role) {
                 "assistant_tool_calls" -> {
-                    val stored = JSONArray(message.content)
-                    val calls = JSONArray()
-                    for (i in 0 until stored.length()) {
-                        val item = stored.getJSONObject(i)
-                        calls.put(JSONObject().put("id", item.getString("id")).put("type", "function")
-                            .put("function", JSONObject().put("name", item.getString("name"))
-                                .put("arguments", item.getString("arguments"))))
-                    }
-                    messagesJson.put(JSONObject().put("role", "assistant").put("content", JSONObject.NULL).put("tool_calls", calls))
+                    val stored = JSONObject(message.content)
+                    val assistant = JSONObject().put("role", "assistant")
+                        .put("content", stored.opt("content") ?: JSONObject.NULL)
+                        .put("tool_calls", stored.getJSONArray("tool_calls"))
+                    messagesJson.put(assistant)
                 }
                 "tool" -> {
                     val stored = JSONObject(message.content)
@@ -107,11 +103,7 @@ class OpenAiToolAdapter(
     ) {
         // Tool call metadata is serialized into a compact marker message for the
         // neutral conversation model; the adapter reconstructs native messages below.
-        val encoded = JSONArray()
-        turn.toolCalls.forEach { call ->
-            encoded.put(JSONObject().put("id", call.id).put("name", call.name).put("arguments", call.argumentsJson))
-        }
-        history.add(ProviderToolMessage("assistant_tool_calls", encoded.toString()))
+        history.add(ProviderToolMessage("assistant_tool_calls", turn.rawAssistantMessage.toString()))
         results.forEach { (call, output) ->
             history.add(ProviderToolMessage("tool", JSONObject().put("tool_call_id", call.id).put("name", call.name).put("content", output.take(12_000)).toString()))
         }
