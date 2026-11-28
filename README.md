@@ -7,17 +7,17 @@ A native Android workspace for coding and visual design, created by Kaisen.
 Implemented in the current source:
 - Kotlin + Jetpack Compose Android shell with five tabs.
 - Create and locally persist Code and Design project metadata.
-- Local code scratchpad with automatic saving on this device.
-- Design brief editor (save action is currently session-only).
-- Plugin center with compatibility and permission guidance.
+- Local multi-file code editor with create, open, edit, save and delete operations (stored in app-private preferences; not a filesystem project tree).
+- Design brief editor with persistent on-device storage.
+- Plugin manifest import with size, identifier, required-field and permission-name validation; manifests can be inspected and removed. Imported manifests are metadata only and are not executable.
 - Settings screen with current privacy and release limitations.
 - GitHub Actions workflow that builds and uploads a debug APK.
 
 Not yet implemented:
 - AI model connection or autonomous coding agent.
-- Real project file browser/editor, terminal, test runner or Git operations.
-- Persistent design briefs, visual canvas, image generation or asset export.
-- Plugin installation/runtime, Claude or ChatGPT compatibility adapters.
+- Filesystem-backed project browser, terminal, test runner or Git operations.
+- Visual design canvas, image generation or asset export.
+- Plugin execution/runtime, Claude or ChatGPT compatibility adapters.
 - Cloud sync, persistent learning, secure owner login or privileged developer mode.
 - Full privacy policy, terms and jurisdiction-specific legal review.
 
