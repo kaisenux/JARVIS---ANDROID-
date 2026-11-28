@@ -111,7 +111,10 @@ private fun JarvisApp(store: ProjectStore) {
                 }
             ) { padding ->
                 when (selectedTab) {
-                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true }) { project ->\n                        activeProject = project\n                        selectedTab = if (project.type == "Design") 1 else 2\n                    }
+                    0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true }) { project ->
+                        activeProject = project
+                        selectedTab = if (project.type == "Design") 1 else 2
+                    }
                     1 -> DesignScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     2 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     3 -> PluginsScreen(Modifier.padding(padding))
