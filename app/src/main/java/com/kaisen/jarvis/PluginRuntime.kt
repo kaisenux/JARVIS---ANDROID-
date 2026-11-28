@@ -69,15 +69,15 @@ enum class PluginGate {
 object PluginPermissionGate {
     fun evaluate(
         descriptor: PluginDescriptor,
-        requested: Set<PluginCapability>,
+        required: Set<PluginCapability>,
         granted: Set<PluginCapability>,
         invocationId: String,
         approvedInvocationIds: Set<String>,
         mutating: Boolean
     ): PluginGate {
         if (descriptor.id.isBlank() || invocationId.isBlank()) return PluginGate.DENY
-        if (requested.isEmpty() || !requested.containsAll(granted)) return PluginGate.DENY
-        if (!granted.containsAll(requested)) return PluginGate.DENY
+        if (required.isEmpty() || !descriptor.requestedCapabilities.containsAll(required)) return PluginGate.DENY
+        if (!granted.containsAll(required)) return PluginGate.DENY
         if (mutating && invocationId !in approvedInvocationIds) return PluginGate.NEEDS_APPROVAL
         return PluginGate.ALLOW
     }
