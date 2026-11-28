@@ -18,7 +18,9 @@ suspend fun loadAssistantExecutableTools(context: Context): List<AssistantExecut
     mcpServers.forEachIndexed { index, server ->
         runCatching { mcpClient.discover(server) }.getOrDefault(emptyList()).forEach { remote ->
             val name = "mcp${index}_${remote.name}".take(64)
-            val definition = NormalizedExternalTool("mcp", name, remote.description, remote.inputSchemaJson)
+            val definition = NormalizedExternalTool(
+                "mcp", name, "Server: ${server.name} (${server.endpoint}) — ${remote.description}", remote.inputSchemaJson
+            )
             if (ExternalToolNormalizer.validate(definition)) {
                 output.add(AssistantExecutableTool(definition) { arguments ->
                     val result = mcpClient.call(server, remote.name, arguments, approved = true)
@@ -44,7 +46,8 @@ suspend fun loadAssistantExecutableTools(context: Context): List<AssistantExecut
                 definition.actions.forEach { action ->
                     val name = "api${index}_${action.name}".take(64)
                     val tool = NormalizedExternalTool(
-                        "custom", name, action.description, """{"type":"object","additionalProperties":true}"""
+                        "custom", name, "Plugin: ${definition.descriptor.name} (${definition.baseUrl}) — ${action.description}",
+                        """{"type":"object","additionalProperties":true}"""
                     )
                     output.add(AssistantExecutableTool(tool) { arguments ->
                         val invocationId = UUID.randomUUID().toString()
