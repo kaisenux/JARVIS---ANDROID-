@@ -36,7 +36,6 @@ fun ApiPluginManagerPanel() {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var args by remember { mutableStateOf("{}") }
-    var authMode by remember { mutableStateOf("bearer") }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -75,6 +74,9 @@ fun ApiPluginManagerPanel() {
         if (definitions.isEmpty()) Text("No API connectors installed.", color = Color(0xFF9AA4B5), fontSize = 12.sp)
         definitions.forEach { definition ->
             var secret by remember(definition.descriptor.id) { mutableStateOf("") }
+            var authMode by remember(definition.descriptor.id) {
+                mutableStateOf(prefs.getString("auth_mode_" + definition.descriptor.id, "bearer") ?: "bearer")
+            }
             var enabled by remember(definition.descriptor.id) {
                 mutableStateOf(runCatching {
                     val a = JSONArray(registryPrefs.getString("grants_" + definition.descriptor.id, "[]") ?: "[]")
@@ -99,7 +101,10 @@ fun ApiPluginManagerPanel() {
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("bearer", "x-api-key", "none").forEach { mode ->
-                    FilterChip(selected = authMode == mode, onClick = { authMode = mode }, label = { Text(mode) })
+                    FilterChip(selected = authMode == mode, onClick = {
+                        authMode = mode
+                        prefs.edit().putString("auth_mode_" + definition.descriptor.id, mode).apply()
+                    }, label = { Text(mode) })
                 }
             }
             OutlinedButton(onClick = {
@@ -122,7 +127,8 @@ fun ApiPluginManagerPanel() {
                 val next = definitions.filterNot { it.descriptor.id == definition.descriptor.id }
                 val array = JSONArray()
                 next.forEach { array.put(prefs.getString("manifest_" + it.descriptor.id, null)) }
-                prefs.edit().remove("manifest_" + definition.descriptor.id).putString("definitions", array.toString()).apply()
+                prefs.edit().remove("manifest_" + definition.descriptor.id).remove("auth_mode_" + definition.descriptor.id)
+                    .putString("definitions", array.toString()).apply()
                 registryPrefs.edit().remove("grants_" + definition.descriptor.id).apply()
                 definitions = next
                 result = "Plugin and saved credential removed."
