@@ -22,6 +22,7 @@
 | runtime | Filesystem tools, command isolation and tests | Named-file tools implemented; shell/runtime isolation pending |
 | plugins | Manifest parsing, compatibility and permission grants | Metadata import only |
 | memory | User-approved memory and project knowledge | Manual opt-in notes implemented; automatic learning pending |
+| auth | Firebase Authentication via Google, GitHub and Facebook | UI and provider wiring added; Firebase project configuration pending |
 | security | Owner authentication, secret storage and audit events | Policy baseline only; trusted owner service pending |
 | self-edit | Reviewable changes to JARVIS source in an owner-selected source folder | Policy and approval rules implemented; editor/build workflow pending |
 
@@ -52,4 +53,4 @@ An agent request should become a structured plan. Each proposed operation includ
 
 ## Current limitations
 
-No AI provider, chat loop, terminal, test runner, Git client, design canvas, executable plugin runtime, cloud sync or server-side owner authorization is connected yet.
+No AI provider, chat loop, terminal, test runner, Git client, design canvas, executable plugin runtime, cloud sync or server-side owner authorization is connected yet. Federated sign-in requires owner-supplied Firebase configuration; it is not active in an unconfigured build.
