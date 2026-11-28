@@ -390,7 +390,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                                 runCatching { WorkspaceStorage.read(context, document.uri) }
                                     .onSuccess { content ->
                                         selectedId = null
-                                        fileName = document.name
+                                        fileName = document.relativePath
                                         fileContent = content
                                         dirty = false
                                         workspaceMessage = "Opened ${document.name}"
@@ -401,7 +401,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                     ) {
                         Icon(Icons.Default.InsertDriveFile, null, tint = Accent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(document.name, color = Color.White, fontSize = 11.sp)
+                        Text(document.relativePath, color = Color.White, fontSize = 11.sp)
                     }
                 }
             }
@@ -423,7 +423,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                         workspaceMessage = "Saved ${fileName.trim()} to connected folder"
                     }.onFailure { workspaceMessage = it.message ?: "External save failed" }
                 }
-            }, enabled = fileName.isNotBlank(), modifier = Modifier.weight(1f)) {
+            }, enabled = WorkspacePath.isSafeRelativePath(fileName.trim()), modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Save, null); Spacer(Modifier.width(5.dp)); Text("Save file")
             }
         }
@@ -454,7 +454,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
             InfoCard("No files yet", "Create a file to start a local code workspace.")
         }
         OutlinedTextField(value = fileName, onValueChange = { fileName = it; dirty = true },
-            modifier = Modifier.fillMaxWidth(), label = { Text("File name") }, singleLine = true)
+            modifier = Modifier.fillMaxWidth(), label = { Text("File path (example: app/src/Main.kt)") }, singleLine = true)
         Surface(Modifier.weight(1f).fillMaxWidth(), color = Panel, shape = RoundedCornerShape(14.dp)) {
             BasicTextField(
                 value = fileContent,
@@ -489,10 +489,10 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { showNewFile = false },
             title = { Text("Create code file") },
-            text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("File name (e.g. Main.kt)") }, singleLine = true) },
+            text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Relative file path (e.g. src/Main.kt)") }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
-                    if (newName.isNotBlank()) {
+                    if (WorkspacePath.isSafeRelativePath(newName.trim())) {
                         val file = CodeFile(UUID.randomUUID().toString(), newName.trim(), "", System.currentTimeMillis())
                         persist(files + file)
                         selectedId = file.id
@@ -502,7 +502,7 @@ private fun CodeScreen(modifier: Modifier = Modifier) {
                         newName = ""
                         showNewFile = false
                     }
-                }, enabled = newName.isNotBlank()) { Text("Create") }
+                }, enabled = WorkspacePath.isSafeRelativePath(newName.trim())) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showNewFile = false }) { Text("Cancel") } },
             containerColor = Panel
