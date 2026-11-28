@@ -531,7 +531,7 @@ private fun PluginsScreen(modifier: Modifier = Modifier) {
                 require(version.isNotBlank() && apiVersion.isNotBlank()) { "Version and apiVersion are required" }
                 val permissions = json.optJSONArray("permissions") ?: JSONArray()
                 require(permissions.length() <= 30) { "Too many requested permissions" }
-                val allowed = setOf("project.read", "project.write", "network", "terminal", "design.read", "design.write")
+                val allowed = setOf("project.read", "project.write", "project.delete", "terminal.execute", "network.request", "content.publish", "design.read", "design.write")
                 val requested = (0 until permissions.length()).map { permissions.getString(it) }
                 require(requested.all { it in allowed }) { "Manifest contains an unknown permission" }
                 json.put("importedAt", System.currentTimeMillis())
