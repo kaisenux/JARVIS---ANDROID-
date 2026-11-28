@@ -222,20 +222,42 @@ private fun CreateProjectDialog(onDismiss: () -> Unit, onCreate: (String, String
 
 @Composable
 private fun DesignScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("jarvis_designs", Context.MODE_PRIVATE) }
     var title by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf("") }
+    var savedDrafts by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
+            (0 until array.length()).map { array.getJSONObject(it).optString("title") }
+        }.getOrDefault(emptyList()))
+    }
     var saved by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader("Design Studio", "Plan visual projects and capture creative direction")
-        InfoCard("Design brief", "This is a local planning workspace. Visual canvas, image generation and export integrations are future modules.")
+        InfoCard("Design brief", "Create and save design briefs locally. Visual canvas, image generation and export integrations are separate modules still to be built.")
         OutlinedTextField(value = title, onValueChange = { title = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Design name") }, singleLine = true)
-        OutlinedTextField(value = brief, onValueChange = { brief = it; saved = false }, modifier = Modifier.fillMaxWidth().weight(1f), label = { Text("Describe the design, layout, colors and components") }, minLines = 5)
-        Button(onClick = { saved = true }, enabled = title.isNotBlank() && brief.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(value = brief, onValueChange = { brief = it; saved = false }, modifier = Modifier.weight(1f).fillMaxWidth(), label = { Text("Describe the design, layout, colors and components") }, minLines = 5)
+        Button(onClick = {
+            val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
+            array.put(JSONObject().put("id", UUID.randomUUID().toString())
+                .put("title", title.trim()).put("brief", brief.trim())
+                .put("updated", System.currentTimeMillis()))
+            prefs.edit().putString("drafts", array.toString()).apply()
+            savedDrafts = runCatching {
+                (0 until array.length()).map { array.getJSONObject(it).optString("title") }.reversed()
+            }.getOrDefault(emptyList())
+            saved = true
+        }, enabled = title.isNotBlank() && brief.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Save, null)
             Spacer(Modifier.width(8.dp))
             Text("Save brief locally")
         }
-        if (saved) Text("Brief captured in this session. Persistent design-project storage is still pending.", color = Good, fontSize = 12.sp)
+        if (saved) Text("Saved on this device.", color = Good, fontSize = 12.sp)
+        if (savedDrafts.isNotEmpty()) {
+            SectionLabel("SAVED DESIGN BRIEFS")
+            Text(savedDrafts.takeLast(5).reversed().joinToString("  •  "), color = Muted, fontSize = 11.sp)
+        }
     }
 }
 
