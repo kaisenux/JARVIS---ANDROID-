@@ -94,6 +94,7 @@ private fun JarvisApp(store: ProjectStore) {
                             "Code" to Icons.Default.Code,
                             "Plugins" to Icons.Default.Extension,
                             "Vision" to Icons.Default.Visibility,
+                            "Control" to Icons.Default.TouchApp,
                             "Settings" to Icons.Default.Settings
                         )
                         items.forEachIndexed { index, item ->
@@ -127,6 +128,7 @@ private fun JarvisApp(store: ProjectStore) {
                     3 -> CodeScreen(Modifier.padding(padding), activeProject?.id, activeProject?.name)
                     4 -> PluginsScreen(Modifier.padding(padding))
                     5 -> VisionScreen(Modifier.padding(padding))
+                    6 -> ScreenControlScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
                 }
             }
