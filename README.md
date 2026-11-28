@@ -6,6 +6,8 @@ A native Android workspace for coding and visual design, created by Kaisen.
 
 Implemented in the current source:
 - Native Kotlin + Jetpack Compose app with Home, Design, Code, Plugins and Settings tabs.
+- FirebaseUI Auth sign-in screen wired for Google, GitHub and Facebook; provider activation requires the Firebase project configuration described in `docs/AUTHENTICATION.md`.
+- Firebase sign-out action in Settings.
 - Locally persisted Code and Design project metadata.
 - Multi-file local editor with create, open, edit, save and delete.
 - Android Storage Access Framework folder selection. The Code Workspace can list top-level files, open them and save edits only in a folder the user explicitly selects.
@@ -48,6 +50,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow run
 - `SelfModificationPolicy.kt`: Developer Mode, owner-context and approval gate for future self-edit operations.
 - `docs/ARCHITECTURE.md`: module boundaries and agent architecture.
 - `docs/SECURITY.md`: security baseline and test plan.
+- `docs/AUTHENTICATION.md`: Firebase project and Google/GitHub/Facebook provider setup.
 - `docs/PLUGIN_FORMAT.md`: early JARVIS plugin manifest format.
 
 ## Security principles
