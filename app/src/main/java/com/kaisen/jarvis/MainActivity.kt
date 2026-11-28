@@ -749,6 +749,7 @@ private fun SettingsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        item { DeveloperStudioCard() }
         item { InfoCard("Developer mode", "Owner-only developer controls require secure account authentication and server-side authorization. They are not enabled in this build.") }
         item { InfoCard("Version", "JARVIS Android • 0.2.0-dev") }
         item { InfoCard("Legal notice", "A complete privacy policy, terms, license inventory and jurisdiction-specific legal review are required before public release.") }
