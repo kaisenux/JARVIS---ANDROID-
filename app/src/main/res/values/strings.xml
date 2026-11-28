@@ -4,4 +4,5 @@
     <string name="facebook_application_id" translatable="false">REPLACE_WITH_META_APP_ID</string>
     <string name="facebook_login_protocol_scheme" translatable="false">fbREPLACE_WITH_META_APP_ID</string>
     <string name="facebook_client_token" translatable="false">REPLACE_WITH_META_CLIENT_TOKEN</string>
+    <string name="jarvis_accessibility_description">Allows JARVIS to perform only user-approved basic navigation actions. It does not read screen text or perform gestures.</string>
 </resources>
