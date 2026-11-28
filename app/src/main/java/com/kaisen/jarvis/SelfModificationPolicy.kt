@@ -42,8 +42,7 @@ object SelfModificationPolicy {
         }
         if (!developerModeEnabled || !ownerAuthenticated) return SelfEditDecision.DENY
 
-        val path = request.relativePath.replace('\\\\', '/')
-        val extension = path.substringAfterLast('.', "").lowercase()
+        val extension = request.relativePath.substringAfterLast('.', "").lowercase()
         if (extension !in allowedExtensions) return SelfEditDecision.DENY
 
         return when (request.action) {
@@ -59,9 +58,9 @@ object SelfModificationPolicy {
 
     private fun isSafeRelativePath(value: String): Boolean {
         if (value.isBlank() || value.length > 240) return false
-        if (value.startsWith('/') || value.startsWith('\\\\')) return false
-        if (value.contains(':') || value.contains('\\\\')) return false
-        val segments = value.split('/')
+        if (value.startsWith("/") || value.startsWith("\\")) return false
+        if (value.contains(":") || value.contains("\\")) return false
+        val segments = value.split("/")
         return segments.all { it.isNotBlank() && it != "." && it != ".." }
     }
 }
