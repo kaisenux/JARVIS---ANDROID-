@@ -74,7 +74,7 @@ private fun JarvisApp(store: ProjectStore) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var projects by remember { mutableStateOf(store.load()) }
     var showCreate by remember { mutableStateOf(false) }
-    var scratchpad by remember { mutableStateOf(store.loadScratchpad()) }
+
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Accent, background = Ink, surface = Panel,
         onPrimary = Ink, onBackground = Color.White, onSurface = Color.White
@@ -110,7 +110,7 @@ private fun JarvisApp(store: ProjectStore) {
                 when (selectedTab) {
                     0 -> HomeScreen(projects, Modifier.padding(padding), { showCreate = true })
                     1 -> DesignScreen(Modifier.padding(padding))
-                    2 -> CodeScreen(scratchpad, { scratchpad = it; store.saveScratchpad(it) }, Modifier.padding(padding))
+                    2 -> CodeScreen(Modifier.padding(padding))
                     3 -> PluginsScreen(Modifier.padding(padding))
                     else -> SettingsScreen(Modifier.padding(padding))
                 }
@@ -262,33 +262,131 @@ private fun DesignScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CodeScreen(scratchpad: String, onScratchpadChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader("Code Workspace", "Local scratchpad • no remote agent connected")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Terminal, null, tint = Accent)
-            Spacer(Modifier.width(8.dp))
-            Text("scratchpad.txt", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text("Auto-saved", color = Good, fontSize = 11.sp)
+private fun CodeScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("jarvis_code_files", Context.MODE_PRIVATE) }
+    data class CodeFile(val id: String, val name: String, val content: String, val updated: Long)
+    fun readFiles(): List<CodeFile> = runCatching {
+        val array = JSONArray(prefs.getString("files", "[]") ?: "[]")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            CodeFile(item.getString("id"), item.getString("name"), item.optString("content"), item.optLong("updated"))
         }
-        Surface(Modifier.weight(1f).fillMaxWidth(), color = Panel, shape = RoundedCornerShape(16.dp)) {
+    }.getOrDefault(emptyList())
+    var files by remember { mutableStateOf(readFiles()) }
+    var selectedId by remember { mutableStateOf(files.firstOrNull()?.id) }
+    var fileName by remember { mutableStateOf(files.firstOrNull()?.name ?: "main.kt") }
+    var fileContent by remember { mutableStateOf(files.firstOrNull()?.content ?: "") }
+    var dirty by remember { mutableStateOf(false) }
+    var showNewFile by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    fun persist(next: List<CodeFile>) {
+        val array = JSONArray()
+        next.forEach { item ->
+            array.put(JSONObject().put("id", item.id).put("name", item.name)
+                .put("content", item.content).put("updated", item.updated))
+        }
+        prefs.edit().putString("files", array.toString()).apply()
+        files = next
+    }
+    Column(modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PageHeader("Code Workspace", "Local multi-file editor • files stay on this device")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { showNewFile = true }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("New file")
+            }
+            Button(onClick = {
+                val id = selectedId ?: UUID.randomUUID().toString()
+                val next = files.filterNot { it.id == id } + CodeFile(id, fileName.trim(), fileContent, System.currentTimeMillis())
+                persist(next)
+                selectedId = id
+                dirty = false
+            }, enabled = fileName.isNotBlank(), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Save, null); Spacer(Modifier.width(5.dp)); Text("Save file")
+            }
+        }
+        if (files.isNotEmpty()) {
+            SectionLabel("PROJECT FILES")
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 112.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(files, key = { it.id }) { file ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(if (file.id == selectedId) Accent.copy(alpha = .13f) else Panel, RoundedCornerShape(9.dp))
+                            .clickable {
+                                val chosen = files.firstOrNull { it.id == file.id } ?: return@clickable
+                                selectedId = chosen.id
+                                fileName = chosen.name
+                                fileContent = chosen.content
+                                dirty = false
+                            }.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.InsertDriveFile, null, tint = Accent, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(file.name, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (file.id == selectedId) Text("OPEN", color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            InfoCard("No files yet", "Create a file to start a local code workspace.")
+        }
+        OutlinedTextField(value = fileName, onValueChange = { fileName = it; dirty = true },
+            modifier = Modifier.fillMaxWidth(), label = { Text("File name") }, singleLine = true)
+        Surface(Modifier.weight(1f).fillMaxWidth(), color = Panel, shape = RoundedCornerShape(14.dp)) {
             BasicTextField(
-                value = scratchpad,
-                onValueChange = onScratchpadChange,
-                modifier = Modifier.fillMaxSize().padding(14.dp),
+                value = fileContent,
+                onValueChange = { fileContent = it; dirty = true },
+                modifier = Modifier.fillMaxSize().padding(13.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE1E7F0), fontSize = 13.sp),
                 decorationBox = { inner ->
                     Box {
-                        if (scratchpad.isEmpty()) Text("Write notes or code here…\n\nAI editing, file tree, terminal and Git operations are not enabled yet.", color = Muted, fontSize = 13.sp)
+                        if (fileContent.isEmpty()) Text("Write code or notes here…", color = Muted, fontSize = 13.sp)
                         inner()
                     }
                 }
             )
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (dirty) "Unsaved changes" else "Saved locally", color = if (dirty) Accent else Good, fontSize = 11.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                val id = selectedId ?: return@TextButton
+                persist(files.filterNot { it.id == id })
+                val next = files.firstOrNull()
+                selectedId = next?.id
+                fileName = next?.name ?: "main.kt"
+                fileContent = next?.content ?: ""
+                dirty = false
+            }, enabled = selectedId != null) {
+                Icon(Icons.Default.DeleteOutline, null); Text("Delete")
+            }
+        }
+    }
+    if (showNewFile) {
+        AlertDialog(
+            onDismissRequest = { showNewFile = false },
+            title = { Text("Create code file") },
+            text = { OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("File name (e.g. Main.kt)") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newName.isNotBlank()) {
+                        val file = CodeFile(UUID.randomUUID().toString(), newName.trim(), "", System.currentTimeMillis())
+                        persist(files + file)
+                        selectedId = file.id
+                        fileName = file.name
+                        fileContent = ""
+                        dirty = false
+                        newName = ""
+                        showNewFile = false
+                    }
+                }, enabled = newName.isNotBlank()) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showNewFile = false }) { Text("Cancel") } },
+            containerColor = Panel
+        )
     }
 }
-
 @Composable
 private fun PluginsScreen(modifier: Modifier = Modifier) {
     val plugins = listOf(
