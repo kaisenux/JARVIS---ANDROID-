@@ -224,43 +224,91 @@ private fun CreateProjectDialog(onDismiss: () -> Unit, onCreate: (String, String
 private fun DesignScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("jarvis_designs", Context.MODE_PRIVATE) }
-    var title by remember { mutableStateOf("") }
-    var brief by remember { mutableStateOf("") }
-    var savedDrafts by remember {
+    var drafts by remember {
         mutableStateOf(runCatching {
             val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
-            (0 until array.length()).map { array.getJSONObject(it).optString("title") }
+            (0 until array.length()).map { array.getJSONObject(it) }
         }.getOrDefault(emptyList()))
     }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var title by remember { mutableStateOf("") }
+    var brief by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader("Design Studio", "Plan visual projects and capture creative direction")
-        InfoCard("Design brief", "Create and save design briefs locally. Visual canvas, image generation and export integrations are separate modules still to be built.")
-        OutlinedTextField(value = title, onValueChange = { title = it; saved = false }, modifier = Modifier.fillMaxWidth(), label = { Text("Design name") }, singleLine = true)
-        OutlinedTextField(value = brief, onValueChange = { brief = it; saved = false }, modifier = Modifier.weight(1f).fillMaxWidth(), label = { Text("Describe the design, layout, colors and components") }, minLines = 5)
-        Button(onClick = {
-            val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
-            array.put(JSONObject().put("id", UUID.randomUUID().toString())
-                .put("title", title.trim()).put("brief", brief.trim())
-                .put("updated", System.currentTimeMillis()))
-            prefs.edit().putString("drafts", array.toString()).apply()
-            savedDrafts = runCatching {
-                (0 until array.length()).map { array.getJSONObject(it).optString("title") }.reversed()
-            }.getOrDefault(emptyList())
-            saved = true
-        }, enabled = title.isNotBlank() && brief.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Save, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Save brief locally")
+    fun persist(next: List<JSONObject>) {
+        val array = JSONArray()
+        next.forEach { array.put(it) }
+        prefs.edit().putString("drafts", array.toString()).apply()
+        drafts = next
+    }
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PageHeader("Design Studio", "Create and manage persistent design briefs")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                selectedId = null
+                title = ""
+                brief = ""
+                saved = false
+            }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("New brief")
+            }
+            Button(onClick = {
+                val id = selectedId ?: UUID.randomUUID().toString()
+                val item = JSONObject().put("id", id).put("title", title.trim())
+                    .put("brief", brief.trim()).put("updated", System.currentTimeMillis())
+                persist(drafts.filterNot { it.optString("id") == id } + item)
+                selectedId = id
+                saved = true
+            }, enabled = title.isNotBlank() && brief.isNotBlank(), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Save, null); Spacer(Modifier.width(5.dp)); Text("Save")
+            }
         }
-        if (saved) Text("Saved on this device.", color = Good, fontSize = 12.sp)
-        if (savedDrafts.isNotEmpty()) {
-            SectionLabel("SAVED DESIGN BRIEFS")
-            Text(savedDrafts.takeLast(5).reversed().joinToString("  •  "), color = Muted, fontSize = 11.sp)
+        OutlinedTextField(value = title, onValueChange = { title = it; saved = false },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Design name") }, singleLine = true)
+        OutlinedTextField(value = brief, onValueChange = { brief = it; saved = false },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = { Text("Describe layout, colors, assets and components") }, minLines = 4)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (saved) "Saved on this device" else "Draft changes are not saved yet",
+                color = if (saved) Good else Muted, fontSize = 11.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {
+                val id = selectedId ?: return@TextButton
+                persist(drafts.filterNot { it.optString("id") == id })
+                selectedId = null
+                title = ""
+                brief = ""
+                saved = false
+            }, enabled = selectedId != null) {
+                Icon(Icons.Default.DeleteOutline, null); Text("Delete")
+            }
+        }
+        SectionLabel("SAVED DESIGN BRIEFS (${drafts.size})")
+        if (drafts.isEmpty()) {
+            InfoCard("No saved briefs", "Your saved design briefs will appear here.")
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(drafts.sortedByDescending { it.optLong("updated") }, key = { it.optString("id") }) { item ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(if (item.optString("id") == selectedId) Accent.copy(alpha = .13f) else Panel, RoundedCornerShape(10.dp))
+                            .clickable {
+                                selectedId = item.optString("id")
+                                title = item.optString("title")
+                                brief = item.optString("brief")
+                                saved = true
+                            }.padding(11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Description, null, tint = Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.optString("title"), color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                    }
+                }
+            }
         }
     }
 }
-
 @Composable
 private fun CodeScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
