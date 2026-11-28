@@ -12,12 +12,13 @@ Implemented in the current source:
 - Android Storage Access Framework folder selection. The Code Workspace recursively lists up to 500 items / 8 folder levels, opens nested files and saves nested edits only inside the folder the user explicitly selects.
 - Safe relative-path validation for nested workspace operations, with traversal and absolute paths rejected.
 - Interactive visual Design Studio with draggable text/card/button elements, editable labels, color choices, project-isolated persistence and JSON export.
-- Plugin manifest import with size, identifier, required-field and permission-name validation. Imported manifests remain metadata only; no third-party code is executed.
+- Plugin manifest import with size, identifier, required-field and permission-name validation. Users can approve/revoke each requested permission locally per plugin; approvals do not execute third-party code or activate integrations.
 - Agent policy checks for read, write, delete, command, network and publish operations.
 - Restricted workspace tool executor for reading, writing and deleting named files inside the selected folder. Writes and deletions require explicit approval. No shell or arbitrary path execution is provided.
 - Optional local learning notes. Users must enable the feature and manually add notes; disabling it clears the notes. This is not automatic chat ingestion or model retraining.
 - Developer Studio can inspect selected source folders, edit a local proposal and export it without modifying the original source. Applying changes remains locked until trusted owner authentication and a reviewed update pipeline exist.
-- Assistant includes Android speech-recognition input and text-to-speech playback; device recognition services may vary.
+- Assistant includes Android speech-recognition input, text-to-speech playback and multiple locally persisted conversations with separate histories.
+- Voice Studio lists installed Android TTS voices, supports voice selection and preview, and stores a user-selected audio sample reference locally. Custom voice generation is not active; a provider/backend and consent checks are required.
 - GitHub Actions runs unit tests and assembles a debug APK.
 
 ## Not yet implemented
@@ -26,8 +27,8 @@ Implemented in the current source:
 - Terminal, test runner, Git operations or command sandbox.
 - Full JARVIS self-editing agent, authenticated apply/commit flow, isolated build runner or rollback workflow. Developer Studio only exports proposals.
 - Image/asset library, image generation or export to production-ready design formats. The current canvas exports its editable JSON format.
-- Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox.
-- Automatic learning from conversations, skill generation/versioning or cloud sync. Assistant currently persists one local chat history with a clear control.
+- Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox. Local permission approvals are registry preferences only.
+- Automatic learning from conversations, skill generation/versioning or cloud sync. Assistant conversations are stored locally on the device.
 - Server-side developer authorization or audit service.
 - Complete privacy policy, terms, dependency/license audit and jurisdiction-specific legal review.
 
@@ -59,7 +60,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow run
 - Never commit API keys, tokens, signing keys or personal credentials.
 - Use the Android folder picker; do not request broad storage access.
 - Require explicit approval for file writes and deletions.
-- Imported manifests are metadata only and do not grant permissions.
+- Imported manifests are metadata only. Local permission approvals do not activate plugins or authorize external execution.
 - Treat project files, model output and plugin data as untrusted.
 - Do not claim features are complete until automated and device-level tests pass.
 
