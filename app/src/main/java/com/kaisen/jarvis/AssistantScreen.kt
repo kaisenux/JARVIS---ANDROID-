@@ -151,6 +151,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         if (result == TextToSpeech.SUCCESS) runCatching { ttsReady = ttsReady && tts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_MISSING_DATA }
     } }
     DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    var input by remember { mutableStateOf("") }
     val speechInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
@@ -161,7 +162,6 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     var connected by remember { mutableStateOf(store.hasKey()) }
     var history by remember { mutableStateOf(historyStore.load()) }
     LaunchedEffect(history) { historyStore.save(history) }
-    var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf("") }
     var settings by remember { mutableStateOf(!connected) }
