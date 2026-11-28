@@ -229,8 +229,8 @@ private fun CreateProjectDialog(onDismiss: () -> Unit, onCreate: (String, String
 @Composable
 private fun DesignScreen(modifier: Modifier = Modifier, projectKey: String? = null, projectName: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("jarvis_designs_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
-    var drafts by remember {
+    val prefs = remember(context, projectKey) { context.getSharedPreferences("jarvis_designs_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
+    var drafts by remember(prefs) {
         mutableStateOf(runCatching {
             val array = JSONArray(prefs.getString("drafts", "[]") ?: "[]")
             (0 until array.length()).map { array.getJSONObject(it) }
@@ -318,7 +318,7 @@ private fun DesignScreen(modifier: Modifier = Modifier, projectKey: String? = nu
 @Composable
 private fun CodeScreen(modifier: Modifier = Modifier, projectKey: String? = null, projectName: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("jarvis_code_files_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
+    val prefs = remember(context, projectKey) { context.getSharedPreferences("jarvis_code_files_" + (projectKey ?: "default"), Context.MODE_PRIVATE) }
     data class CodeFile(val id: String, val name: String, val content: String, val updated: Long)
     fun readFiles(): List<CodeFile> = runCatching {
         val array = JSONArray(prefs.getString("files", "[]") ?: "[]")
@@ -327,10 +327,10 @@ private fun CodeScreen(modifier: Modifier = Modifier, projectKey: String? = null
             CodeFile(item.getString("id"), item.getString("name"), item.optString("content"), item.optLong("updated"))
         }
     }.getOrDefault(emptyList())
-    var files by remember { mutableStateOf(readFiles()) }
-    var folderUriString by remember { mutableStateOf(prefs.getString("folder_uri", null)) }
-    var externalFiles by remember { mutableStateOf(folderUriString?.let { runCatching { WorkspaceStorage.list(context, Uri.parse(it)) }.getOrDefault(emptyList()) } ?: emptyList()) }
-    var workspaceMessage by remember { mutableStateOf("No external folder connected") }
+    var files by remember(prefs) { mutableStateOf(readFiles()) }
+    var folderUriString by remember(prefs) { mutableStateOf(prefs.getString("folder_uri", null)) }
+    var externalFiles by remember(prefs, folderUriString) { mutableStateOf(folderUriString?.let { runCatching { WorkspaceStorage.list(context, Uri.parse(it)) }.getOrDefault(emptyList()) } ?: emptyList()) }
+    var workspaceMessage by remember(projectKey) { mutableStateOf("No external folder connected") }
     val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -347,13 +347,13 @@ private fun CodeScreen(modifier: Modifier = Modifier, projectKey: String? = null
             }.onFailure { workspaceMessage = it.message ?: "Could not connect folder" }
         }
     }
-    var selectedId by remember { mutableStateOf(files.firstOrNull()?.id) }
-    var fileName by remember { mutableStateOf(files.firstOrNull()?.name ?: "main.kt") }
-    var fileContent by remember { mutableStateOf(files.firstOrNull()?.content ?: "") }
-    var dirty by remember { mutableStateOf(false) }
-    var showNewFile by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var showTemplates by remember { mutableStateOf(false) }
+    var selectedId by remember(prefs) { mutableStateOf(files.firstOrNull()?.id) }
+    var fileName by remember(prefs) { mutableStateOf(files.firstOrNull()?.name ?: "main.kt") }
+    var fileContent by remember(prefs) { mutableStateOf(files.firstOrNull()?.content ?: "") }
+    var dirty by remember(prefs) { mutableStateOf(false) }
+    var showNewFile by remember(prefs) { mutableStateOf(false) }
+    var newName by remember(prefs) { mutableStateOf("") }
+    var showTemplates by remember(prefs) { mutableStateOf(false) }
     fun persist(next: List<CodeFile>) {
         val array = JSONArray()
         next.forEach { item ->
