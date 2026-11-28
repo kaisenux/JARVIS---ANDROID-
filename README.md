@@ -6,11 +6,11 @@ A native Android workspace for coding and visual design, created by Kaisen.
 
 Implemented in the current source:
 - Native Kotlin + Jetpack Compose app with Home, Design, Code, Plugins and Settings tabs.
-- FirebaseUI Auth sign-in screen wired for Google, GitHub and Facebook; provider activation requires the Firebase project configuration described in `docs/AUTHENTICATION.md`.
-- Firebase sign-out action in Settings.
+- Workspace opens directly without Firebase setup; Google/GitHub/Facebook authentication is deferred until its backend and provider configuration are ready.
 - Locally persisted Code and Design project metadata.
 - Multi-file local editor with create, open, edit, save and delete.
-- Android Storage Access Framework folder selection. The Code Workspace can list top-level files, open them and save edits only in a folder the user explicitly selects.
+- Android Storage Access Framework folder selection. The Code Workspace recursively lists up to 500 items / 8 folder levels, opens nested files and saves nested edits only inside the folder the user explicitly selects.
+- Safe relative-path validation for nested workspace operations, with traversal and absolute paths rejected.
 - Persistent design briefs with create, edit and delete.
 - Plugin manifest import with size, identifier, required-field and permission-name validation. Imported manifests are metadata only and cannot execute.
 - Agent policy checks for read, write, delete, command, network and publish operations.
@@ -22,7 +22,7 @@ Implemented in the current source:
 ## Not yet implemented
 
 - AI provider connection, chat interface, autonomous agent loop or model switching.
-- Terminal, test runner, Git operations, project-wide recursive browsing or command sandbox.
+- Terminal, test runner, Git operations or command sandbox.
 - Full JARVIS self-editing agent, reviewable diff UI, isolated build runner, trusted owner authentication or rollback workflow.
 - Visual design canvas, asset library, image generation or design export.
 - Executable plugin runtime, MCP support, Claude/ChatGPT adapters or plugin sandbox.
@@ -50,7 +50,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow run
 - `SelfModificationPolicy.kt`: Developer Mode, owner-context and approval gate for future self-edit operations.
 - `docs/ARCHITECTURE.md`: module boundaries and agent architecture.
 - `docs/SECURITY.md`: security baseline and test plan.
-- `docs/AUTHENTICATION.md`: Firebase project and Google/GitHub/Facebook provider setup.
+- `docs/AUTHENTICATION.md`: deferred Firebase project and Google/GitHub/Facebook provider setup.
 - `docs/PLUGIN_FORMAT.md`: early JARVIS plugin manifest format.
 
 ## Security principles
