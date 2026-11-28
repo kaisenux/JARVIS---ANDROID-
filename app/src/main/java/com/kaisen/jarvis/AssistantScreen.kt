@@ -9,6 +9,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -410,7 +412,25 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             onDismissRequest = { if (connected) settings = false },
             title = { Text("Provider settings") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2433))) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("How to get an API key", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("1. Open the official provider page and sign in.  2. Create a new API key in its developer settings.  3. Copy the key and return here.  4. Select the same provider below, paste the key, enter a model ID and tap Save.", color = AMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text("OpenAI", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://platform.openai.com/api-keys"))) } }
+                            ) { Text("Open OpenAI API keys") }
+                            Text("Anthropic Claude", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.anthropic.com/settings/keys"))) } }
+                            ) { Text("Open Anthropic Console keys") }
+                            Text("API usage may incur charges. Ask a parent or guardian to review provider age requirements, account setup and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
+                        }
+                    }
                     Text("Provider", color = Color.White, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = provider == "openai", onClick = { provider = "openai" }, label = { Text("OpenAI-compatible") })
