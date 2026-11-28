@@ -148,8 +148,15 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     var ttsReady by remember { mutableStateOf(false) }
     val tts = remember(context) { TextToSpeech(context) { result ->
         ttsReady = result == TextToSpeech.SUCCESS
-        if (result == TextToSpeech.SUCCESS) runCatching { ttsReady = ttsReady && tts.setLanguage(Locale.getDefault()) != TextToSpeech.LANG_MISSING_DATA }
     } }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            val languageStatus = tts.setLanguage(Locale.getDefault())
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                ttsReady = false
+            }
+        }
+    }
     DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
     var input by remember { mutableStateOf("") }
     val speechInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
