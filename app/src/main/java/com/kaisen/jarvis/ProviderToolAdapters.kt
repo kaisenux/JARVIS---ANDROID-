@@ -262,6 +262,8 @@ object ProviderToolOrchestrator {
         approve: suspend (ProviderToolCall, NormalizedExternalTool) -> Boolean,
         execute: suspend (ProviderToolCall, NormalizedExternalTool) -> String
     ): String {
+        require(tools.all { ExternalToolNormalizer.validate(it) }) { "An enabled tool has an invalid definition." }
+        require(tools.map { it.name }.toSet().size == tools.size) { "Enabled tool names must be unique." }
         val history = initialMessages.toMutableList()
         repeat(MAX_ROUNDS) {
             val turn = adapter.complete(model, apiKey, history, tools)
@@ -274,7 +276,9 @@ object ProviderToolOrchestrator {
                     results.add(call to "Tool not found or not enabled.")
                     continue
                 }
-                val output = if (approve(call, tool)) {
+                val output = if (!ExternalToolNormalizer.validateArguments(tool, call.argumentsJson)) {
+                    "Tool arguments did not match the declared input schema."
+                } else if (approve(call, tool)) {
                     runCatching { execute(call, tool) }.getOrElse { "Tool failed: ${it.message?.take(250) ?: "unknown error"}" }
                 } else {
                     "User denied this tool call."
