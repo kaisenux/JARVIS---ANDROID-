@@ -188,19 +188,32 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
         val isQwen3 = config.modelName.contains("qwen3", ignoreCase = true)
         val modelInputNames = session.inputNames
 
-        val pastKeyValues = mutableMapOf<String, OnnxTensor>()
-        repeat(numLayers) { layer ->
-            listOf("key", "value").forEach { kv ->
-                val name = "past_key_values.$layer.$kv"
-                val shape = longArrayOf(batchSize.toLong(), numKvHeads.toLong(), 0, headDim.toLong())
-                pastKeyValues[name] = if (config.dtype == "float16") {
-                    OnnxTensor.createTensor(env, ShortBuffer.wrap(ShortArray(0)), shape, OnnxJavaType.FLOAT16)
-                } else {
-                    OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(0)), shape)
-                }
-            }
+        val cacheInputPattern = Regex("""past_key_values\.(\d+)\.(key|value)""")
+        val cacheOutputPattern = Regex("""(?:present|past_key_values)[._](\d+)[._](key|value)""")
+        val cacheInputNames = session.inputNames.filter { cacheInputPattern.matches(it) }
+        require(cacheInputNames.size == numLayers * 2) {
+            "The loaded ONNX graph exposes ${cacheInputNames.size} KV-cache inputs; expected ${numLayers * 2}."
+        }
+        val cacheOutputNames = session.outputNames.associateBy { name ->
+            cacheOutputPattern.matchEntire(name)?.groupValues?.let { "${it[1]}.${it[2]}" }
+        }.filterKeys { it != null }.mapKeys { it.key!! }
+        require(cacheOutputNames.size == numLayers * 2) {
+            "The loaded ONNX graph does not expose all expected KV-cache outputs."
         }
 
+        val pastKeyValues = mutableMapOf<String, OnnxTensor>()
+        cacheInputNames.forEach { name ->
+            val match = cacheInputPattern.matchEntire(name)
+                ?: error("Unexpected KV-cache input name: $name")
+            val layer = match.groupValues[1].toInt()
+            require(layer in 0 until numLayers) { "Unexpected KV-cache layer: $layer" }
+            val shape = longArrayOf(batchSize.toLong(), numKvHeads.toLong(), 0, headDim.toLong())
+            pastKeyValues[name] = if (config.dtype == "float16") {
+                OnnxTensor.createTensor(env, ShortBuffer.wrap(ShortArray(0)), shape, OnnxJavaType.FLOAT16)
+            } else {
+                OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(0)), shape)
+            }
+        }
         val initialPastValues = pastKeyValues.values.toList()
         var initialPastOwned = true
         var currentResult: OrtSession.Result? = null
@@ -263,19 +276,26 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
                     }
                     currentResult = results
 
-                    val outputValues = results.toList().drop(1)
-                    require(outputValues.size >= numLayers * 2) {
-                        "The ONNX model did not return all expected past-key/value tensors."
-                    }
-                    repeat(numLayers * 2) { index ->
-                        val layer = index / 2
-                        val kv = if (index % 2 == 0) "key" else "value"
-                        val name = "past_key_values.$layer.$kv"
-                        pastKeyValues[name] = outputValues[index] as? OnnxTensor
-                            ?: error("ONNX output '$name' is not a tensor.")
+                    repeat(numLayers) { layer ->
+                        listOf("key", "value").forEach { kv ->
+                            val inputName = "past_key_values.$layer.$kv"
+                            val outputName = cacheOutputNames["$layer.$kv"]
+                                ?: error("Missing ONNX KV-cache output for layer $layer ($kv).")
+                            val outputValue = results.get(outputName).orElseThrow {
+                                IllegalStateException("ONNX output '$outputName' is missing.")
+                            }
+                            pastKeyValues[inputName] = outputValue as? OnnxTensor
+                                ?: error("ONNX output '$outputName' is not a tensor.")
+                        }
                     }
 
-                    val logits = (results[0].value as Array<Array<FloatArray>>)[0].last()
+                    val logitsName = session.outputNames.firstOrNull { it == "logits" }
+                        ?: session.outputNames.firstOrNull { it.contains("logits", ignoreCase = true) }
+                        ?: error("The ONNX graph does not expose a logits output.")
+                    val logitsValue = results.get(logitsName).orElseThrow {
+                        IllegalStateException("ONNX logits output is missing.")
+                    }
+                    val logits = (logitsValue.value as Array<Array<FloatArray>>)[0].last()
                     val nextTokenId = logits.indices.maxByOrNull { logits[it] } ?: break
                     if (nextTokenId in endTokenIds) break
 
