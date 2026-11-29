@@ -117,11 +117,15 @@ export class RateLimiter {
   async fetch(): Promise<Response> {
     const now = Date.now();
     const windowMs = 60_000;
+    const dayKey = "day:" + new Date(now).toISOString().slice(0, 10);
+    const dayCount = (await this.state.storage.get<number>(dayKey)) ?? 0;
+    if (dayCount >= 10) return new Response("daily limit", { status: 429 });
     const stored = await this.state.storage.get<{ start: number; count: number }>("window");
     const window = !stored || now - stored.start >= windowMs ? { start: now, count: 0 } : stored;
     if (window.count >= 15) return new Response("limited", { status: 429 });
     window.count += 1;
     await this.state.storage.put("window", window);
+    await this.state.storage.put(dayKey, dayCount + 1);
     return new Response("ok", { status: 200 });
   }
 }
