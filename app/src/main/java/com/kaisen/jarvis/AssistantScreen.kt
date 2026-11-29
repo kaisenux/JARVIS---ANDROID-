@@ -60,9 +60,9 @@ private class AStore(context: Context) {
     fun config() = AConfig(
         prefs.getString("endpoint", "https://YOUR-WORKER.workers.dev/v1") ?: "https://YOUR-WORKER.workers.dev/v1",
         prefs.getString("model", "gpt-4o-mini")?.takeIf { it.isNotBlank() } ?: "gpt-4o-mini",
-        prefs.getString("provider", "managed") ?: "managed"
+        "managed"
     )
-    fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
+    fun hasKey() = prefs.contains("cipher") && prefs.contains("iv") && prefs.getString("provider", "") == "managed"
 
     fun paidApiEnabled(): Boolean = prefs.getBoolean("paid_api_enabled", false)
 
