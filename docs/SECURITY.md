@@ -48,3 +48,12 @@ Use only systems and accounts owned by the project or for which explicit authori
 ## Privacy and release gate
 
 Before public release, publish accurate privacy disclosures and terms, document data flows and retention, provide appropriate user data controls, audit SDK tracking, review third-party provider disclosures and obtain qualified legal review for applicable jurisdictions. No checklist can guarantee that a product will never face a complaint, claim or lawsuit.
+
+## Android permission transparency
+
+- The app requests INTERNET for explicitly configured online assistant/provider features. Online AI requests are not required for local workspace features.
+- CAMERA is requested at runtime only when the user opens Vision. Camera frames are processed on-device by the current image-labeling feature.
+- MediaProjection is requested through Android's system consent dialog for a single user-initiated screenshot. The foreground notification remains visible during capture; the service stops after one frame and stores the image in app-private storage.
+- The AccessibilityService is optional and is used only for four user-confirmed global navigation actions (Back, Home, Notifications and Quick Settings). It does not retrieve window content or perform gestures. Its service configuration does not subscribe to accessibility events.
+- Do not describe these permissions as hidden, evade Play Protect, obfuscate permission use, or suppress Android consent UI. Before any Play distribution, complete Google's current Accessibility API declaration/review requirements, provide an in-app prominent disclosure before the system settings flow, publish an accurate privacy policy and Data safety form, and remove permissions/features that are not essential to the published app.
+- A successful debug build is not a Play policy approval, Play Protect certification or malware-scan guarantee. Review outcomes depend on the final binary, declarations, SDK behavior, store listing and testing.
