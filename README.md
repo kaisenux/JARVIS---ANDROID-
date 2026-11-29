@@ -18,7 +18,7 @@ Implemented in the current source:
 - Optional local learning notes. Users must enable the feature and manually add notes; disabling it clears the notes. This is not automatic chat ingestion or model retraining.
 - Developer Studio can inspect selected source folders, edit a local proposal and export it without modifying the original source. Applying changes remains locked until trusted owner authentication and a reviewed update pipeline exist.
 - Assistant includes Android speech-recognition input, text-to-speech playback and multiple locally persisted conversations with separate histories.
-- Paid AI API usage is disabled by default and requires an explicit in-app opt-in. When enabled, JARVIS enforces a local 10-request daily cap across normal and tool-loop requests, defaults new OpenAI configurations to `gpt-6-luna`, limits generated output to 256 tokens and trims request history. These safeguards reduce accidental spending but do not make API usage free; provider billing still applies.
+- Paid AI usage is disabled by default and requires an explicit in-app opt-in. The Assistant now connects through a JARVIS-managed HTTPS backend; the provider API key belongs in server secrets, while the app stores only a separate backend access token encrypted with Android Keystore. The app applies a local 10-request daily cap; the included Cloudflare Worker adds a per-IP 10-request daily and 15-request-per-minute limit and caps generated output at 256 tokens. These safeguards reduce accidental spending but do not make API usage free; provider billing still applies.
 - Voice Studio lists installed Android TTS voices, supports voice selection and preview, and stores a user-selected audio sample reference locally. Custom voice generation is not active; a provider/backend and consent checks are required.
 - GitHub Actions runs unit tests and assembles a debug APK.
 
@@ -30,7 +30,7 @@ Implemented in the current source:
 - Image/asset library, image generation or export to production-ready design formats. The current canvas exports its editable JSON format.
 - Arbitrary downloaded plugin code, stdio MCP servers, unrestricted plugin execution or a complete plugin sandbox. MCP and declarative HTTPS actions are supported; imported third-party code is not executed.
 - Automatic learning from conversations, skill generation/versioning or cloud sync. Assistant conversations are stored locally on the device.
-- Server-side developer authorization or audit service.
+- Production per-user authentication and server-side developer authorization/audit service. The included backend is a private-test starter that uses a shared installation token.
 - Complete privacy policy, terms, dependency/license audit and jurisdiction-specific legal review.
 
 ## Build
