@@ -489,7 +489,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 Row {
                     if (connected) TextButton(onClick = {
                         store.clear(); connected = false; cfg = store.config(); history = emptyList(); historyStore.clear(activeConversationId); settings = false
-                    }) { Text("Remove key") }
+                    }) { Text("Disconnect backend") }
                     TextButton(onClick = { if (connected) settings = false }) { Text("Cancel") }
                 }
             },
