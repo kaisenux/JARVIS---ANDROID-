@@ -57,6 +57,11 @@ private data class ToolApprovalUi(
 private class AStore(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_provider_config", Context.MODE_PRIVATE)
     private val alias = "jarvis_provider_key_v1"
+
+    init {
+        // Remove legacy direct-provider credentials so they cannot be mistaken for backend tokens.
+        if (prefs.contains("cipher") && prefs.getString("provider", "") != "managed") clear()
+    }
     fun config() = AConfig(
         prefs.getString("endpoint", "https://YOUR-WORKER.workers.dev/v1") ?: "https://YOUR-WORKER.workers.dev/v1",
         prefs.getString("model", "gpt-4o-mini")?.takeIf { it.isNotBlank() } ?: "gpt-4o-mini",
