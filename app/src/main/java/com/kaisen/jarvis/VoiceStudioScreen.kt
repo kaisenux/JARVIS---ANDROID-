@@ -2,6 +2,8 @@ package com.kaisen.jarvis
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,13 +84,40 @@ fun VoiceStudioCard() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Voice Studio", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Choose an installed Android speech voice", color = VoiceMuted, fontSize = 11.sp)
+                    Text("Offline voice engines supported through Android", color = VoiceMuted, fontSize = 11.sp)
                 }
                 Icon(Icons.Default.RecordVoiceOver, null, tint = VoiceAccent)
             }
             val current = voices.firstOrNull { it.name == selected }
             Text(current?.let { "${it.locale.displayName} • ${it.name}" } ?: "System default voice",
                 color = Color.White, fontSize = 12.sp)
+            Text(
+                "Kokoro option: install the sherpa-onnx Kokoro text-to-speech engine, then choose it as the preferred Android speech engine. JARVIS uses the system-selected engine, so speech can run offline after the engine and model are installed.",
+                color = VoiceMuted, fontSize = 11.sp, lineHeight = 16.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+                            .onFailure { status = "Could not open Android text-to-speech settings." }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Settings, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Speech settings")
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_0.html")))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.OpenInNew, null)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Kokoro guide")
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { showPicker = true }, enabled = ready, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Tune, null)
