@@ -92,14 +92,20 @@ fun VoiceStudioCard() {
             Text(current?.let { "${it.locale.displayName} • ${it.name}" } ?: "System default voice",
                 color = Color.White, fontSize = 12.sp)
             Text(
-                "Kokoro option: install the sherpa-onnx Kokoro text-to-speech engine, then choose it as the preferred Android speech engine. JARVIS uses the system-selected engine, so speech can run offline after the engine and model are installed.",
+                "Kokoro integration is planned but is not bundled in this build yet. This screen currently previews voices provided by Android. The guide below is a developer reference, not an installable speech engine.",
                 color = VoiceMuted, fontSize = 11.sp, lineHeight = 16.sp
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
-                            .onFailure { status = "Could not open Android text-to-speech settings." }
+                        runCatching {
+                            val ttsIntent = Intent("com.android.settings.TTS_SETTINGS")
+                            if (ttsIntent.resolveActivity(context.packageManager) != null) {
+                                context.startActivity(ttsIntent)
+                            } else {
+                                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                            }
+                        }.onFailure { status = "Could not open Android speech settings." }
                     },
                     modifier = Modifier.weight(1f)
                 ) {
