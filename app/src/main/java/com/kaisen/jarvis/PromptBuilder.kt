@@ -40,39 +40,35 @@ class PromptBuilder(
         val end = config.roleTokenIds.endToken
         val systemTokens = tokenizer.tokenize(systemPrompt ?: config.defaultSystemPrompt)
 
-        // Reserve room for the role markers and assistant prefix. Keep the start
-        // of an unusually long system prompt rather than cutting through its markers.
-        val systemBudget = (maxTokens - systemStart.size - 1 - assistantStart.size)
-            .coerceAtLeast(0)
-        val boundedSystemTokens = systemTokens.take(systemBudget)
-
+        // Keep the system prompt bounded so it cannot consume the entire context
+        // window and silently remove the user's messages.
+        val markerBudget = systemStart.size + 1 + assistantStart.size
+        val systemBudget = minOf(systemTokens.size, 128, (maxTokens - markerBudget - 1).coerceAtLeast(0))
         val result = mutableListOf<Int>()
         result.addAll(systemStart)
-        result.addAll(boundedSystemTokens)
+        result.addAll(systemTokens.take(systemBudget))
         result.add(end)
 
         val remainingBudget = (maxTokens - result.size - assistantStart.size).coerceAtLeast(0)
         val selectedTurns = ArrayDeque<List<Int>>()
         var usedTokens = 0
 
-        // Add complete recent turns first. If the newest turn alone is too long,
-        // trim only its message body while preserving its role and end markers.
+        // Preserve the newest conversation turns and never split role/end markers.
         for (message in messages.asReversed()) {
             val roleTokens = if (message.isUser) config.roleTokenIds.userStart else assistantStart
             val bodyTokens = tokenizer.tokenize(message.text)
-            val requiredMarkers = roleTokens.size + 1
+            val markerCost = roleTokens.size + 1
             val available = remainingBudget - usedTokens
-            if (available < requiredMarkers) break
+            if (available < markerCost) break
 
-            val bodyBudget = available - requiredMarkers
-            val keptBody = bodyTokens.takeLast(bodyBudget)
-            val turn = buildList {
+            val bodyBudget = available - markerCost
+            val keptBody = if (bodyTokens.size > bodyBudget) bodyTokens.takeLast(bodyBudget) else bodyTokens
+            selectedTurns.addFirst(buildList {
                 addAll(roleTokens)
                 addAll(keptBody)
                 add(end)
-            }
-            selectedTurns.addFirst(turn)
-            usedTokens += turn.size
+            })
+            usedTokens += markerCost + keptBody.size
 
             if (keptBody.size < bodyTokens.size) break
         }
