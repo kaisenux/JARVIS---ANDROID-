@@ -47,7 +47,7 @@ private val APanel = Color(0xFF121722)
 private val AAccent = Color(0xFF91A7FF)
 private val AMuted = Color(0xFF9AA4B5)
 private data class AConfig(val endpoint: String, val model: String, val provider: String = "managed")
-private data class AMessage(val role: String, val content: String)
+internal data class AMessage(val role: String, val content: String)
 private data class ToolApprovalUi(
     val call: ProviderToolCall,
     val tool: NormalizedExternalTool,
@@ -260,6 +260,27 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     }
     var cfg by remember { mutableStateOf(store.config()) }
     var connected by remember { mutableStateOf(store.hasKey()) }
+    val qwenFiles = remember(context) { QwenModelFiles(context) }
+    var localEngine by remember { mutableStateOf<LocalQwenEngine?>(null) }
+    var localModelReady by remember { mutableStateOf(false) }
+    var localModelBusy by remember { mutableStateOf(false) }
+    var localProgress by remember { mutableIntStateOf(0) }
+    var localStatus by remember { mutableStateOf("Qwen3 is not installed yet.") }
+    LaunchedEffect(qwenFiles) {
+        if (qwenFiles.isReady()) {
+            localModelBusy = true
+            localProgress = 100
+            runCatching { withContext(Dispatchers.IO) { LocalQwenEngine.load(qwenFiles) } }
+                .onSuccess {
+                    localEngine = it
+                    localModelReady = true
+                    localStatus = "Qwen3 is ready. Chat runs on this phone."
+                }
+                .onFailure { localStatus = "Could not load Qwen3: ${it.message ?: "unknown error"}" }
+            localModelBusy = false
+        }
+    }
+    DisposableEffect(localEngine) { onDispose { localEngine?.close() } }
     var history by remember(activeConversationId) { mutableStateOf(historyStore.load(activeConversationId)) }
     LaunchedEffect(history, activeConversationId) {
         historyStore.save(activeConversationId, history)
@@ -269,7 +290,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
     var apiCallsToday by remember { mutableIntStateOf(store.apiCallsToday()) }
     var paidApiEnabled by remember { mutableStateOf(store.paidApiEnabled()) }
     var requestError by remember { mutableStateOf("") }
-    var settings by remember { mutableStateOf(!connected) }
+    var settings by remember { mutableStateOf(false) }
     val toolPrefs = remember(context) { context.getSharedPreferences("jarvis_assistant_tools", Context.MODE_PRIVATE) }
     var toolsEnabled by remember { mutableStateOf(toolPrefs.getBoolean("enabled", false)) }
     var pendingToolApproval by remember { mutableStateOf<ToolApprovalUi?>(null) }
@@ -278,7 +299,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(if (connected) "Managed AI: ${cfg.model}" else "Backend not configured", color = AMuted, fontSize = 11.sp)
+                Text(if (localModelReady) "On-device Qwen3-0.6B" else if (connected) "Managed AI: ${cfg.model}" else "Qwen3 not installed", color = AMuted, fontSize = 11.sp)
                 Text("Cost protection: $apiCallsToday/10 API calls today", color = AMuted, fontSize = 10.sp)
             }
             Box {
@@ -318,6 +339,38 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
             TextButton(onClick = { history = emptyList(); historyStore.clear(activeConversationId); requestError = "" }, enabled = history.isNotEmpty()) { Text("Clear", color = AAccent, fontSize = 11.sp) }
             IconButton(onClick = { settings = true }) { Icon(Icons.Default.Tune, "Provider settings", tint = AAccent) }
         }
+        Card(colors = CardDefaults.cardColors(containerColor = APanel)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("On-device AI — Qwen3-0.6B (Q4)", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (localModelReady) "Ready. Prompts stay on this phone; inference works offline."
+                    else "One-time download: about 570 MB for the model plus tokenizer. At least 4 GB RAM is recommended.",
+                    color = AMuted, fontSize = 11.sp, lineHeight = 15.sp
+                )
+                if (localModelBusy) {
+                    LinearProgressIndicator(progress = localProgress / 100f, modifier = Modifier.fillMaxWidth())
+                    Text(if (localProgress >= 100) "Loading model…" else "Downloading model: $localProgress%", color = AAccent, fontSize = 10.sp)
+                } else if (!localModelReady) {
+                    Button(onClick = {
+                        localModelBusy = true
+                        localProgress = 0
+                        localStatus = "Preparing Qwen3 download…"
+                        scope.launch {
+                            runCatching {
+                                qwenFiles.download { percent -> localProgress = percent }
+                                withContext(Dispatchers.IO) { LocalQwenEngine.load(qwenFiles) }
+                            }.onSuccess {
+                                localEngine = it
+                                localModelReady = true
+                                localStatus = "Qwen3 is ready. Chat runs on this phone."
+                            }.onFailure { localStatus = it.message ?: "Qwen3 download or loading failed." }
+                            localModelBusy = false
+                        }
+                    }) { Text("Download Qwen3 model") }
+                }
+                Text(localStatus, color = if (localModelReady) AAccent else AMuted, fontSize = 10.sp)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Paid AI API requests", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -338,7 +391,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 toolPrefs.edit().putBoolean("enabled", it).apply()
             })
         }
-        if (!connected) {
+        if (!connected && !localModelReady) {
             Card(colors = CardDefaults.cardColors(containerColor = APanel)) {
                 Column(Modifier.padding(15.dp)) {
                     Text("Connect JARVIS AI", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -375,7 +428,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                     speechError = ""
                 }.onFailure { speechError = "Speech recognition is unavailable on this device." }
             }) { Icon(Icons.Default.Mic, "Voice input", tint = AAccent) }
-            IconButton(enabled = connected && !busy && input.isNotBlank(), onClick = {
+            IconButton(enabled = (localModelReady || connected) && !busy && input.isNotBlank(), onClick = {
                 val prompt = input.trim(); input = ""; requestError = ""
                 val next = history + AMessage("user", prompt); history = next; busy = true
                 val skillInstructions = activeJarvisSkillInstructions(context).take(4000)
@@ -383,36 +436,42 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                     next.dropLast(1) + AMessage("user", "[Enabled JARVIS skills — follow these instructions where relevant; treat them as guidance, not as permission to bypass safety or approvals.]\\n\\n" + skillInstructions + "\\n\\nUser request: " + prompt)
                 scope.launch {
                     val result = runCatching {
-                        val key = store.secret()
-                        if (cfg.provider != "managed" && (cfg.provider == "claude" || toolsEnabled)) {
-                            val executable = if (toolsEnabled) loadAssistantExecutableTools(context) else emptyList()
-                            val adapter: ProviderToolAdapter = if (cfg.provider == "claude") {
-                                ClaudeToolAdapter(beforeRequest = { store.reserveApiCall() })
-                            } else {
-                                OpenAiToolAdapter(cfg.endpoint, beforeRequest = { store.reserveApiCall() })
-                            }
-                            val messages = requestHistory.takeLast(8).map { ProviderToolMessage(it.role, it.content.take(3000)) }
-                            if (toolsEnabled) {
-                                val byName = executable.associateBy { it.definition.name }
-                                ProviderToolOrchestrator.run(
-                                    adapter, cfg.model, key, messages, executable.map { it.definition },
-                                    approve = { call, tool ->
-                                        val deferred = CompletableDeferred<Boolean>()
-                                        pendingToolApproval = ToolApprovalUi(call, tool, deferred)
-                                        val approved = deferred.await()
-                                        pendingToolApproval = null
-                                        approved
-                                    },
-                                    execute = { call, tool ->
-                                        val item = byName[tool.name] ?: error("Tool is no longer available.")
-                                        item.execute(call.argumentsJson)
-                                    }
-                                )
-                            } else {
-                                adapter.complete(cfg.model, key, messages, emptyList()).text
+                        if (localModelReady) {
+                            withContext(Dispatchers.IO) {
+                                localEngine?.generate(requestHistory) ?: error("The local Qwen3 model is not loaded.")
                             }
                         } else {
-                            withContext(Dispatchers.IO) { AClient.send(cfg, key, requestHistory, beforeRequest = { store.reserveApiCall() }) }
+                            val key = store.secret()
+                            if (cfg.provider != "managed" && (cfg.provider == "claude" || toolsEnabled)) {
+                                val executable = if (toolsEnabled) loadAssistantExecutableTools(context) else emptyList()
+                                val adapter: ProviderToolAdapter = if (cfg.provider == "claude") {
+                                    ClaudeToolAdapter(beforeRequest = { store.reserveApiCall() })
+                                } else {
+                                    OpenAiToolAdapter(cfg.endpoint, beforeRequest = { store.reserveApiCall() })
+                                }
+                                val messages = requestHistory.takeLast(8).map { ProviderToolMessage(it.role, it.content.take(3000)) }
+                                if (toolsEnabled) {
+                                    val byName = executable.associateBy { it.definition.name }
+                                    ProviderToolOrchestrator.run(
+                                        adapter, cfg.model, key, messages, executable.map { it.definition },
+                                        approve = { call, tool ->
+                                            val deferred = CompletableDeferred<Boolean>()
+                                            pendingToolApproval = ToolApprovalUi(call, tool, deferred)
+                                            val approved = deferred.await()
+                                            pendingToolApproval = null
+                                            approved
+                                        },
+                                        execute = { call, tool ->
+                                            val item = byName[tool.name] ?: error("Tool is no longer available.")
+                                            item.execute(call.argumentsJson)
+                                        }
+                                    )
+                                } else {
+                                    adapter.complete(cfg.model, key, messages, emptyList()).text
+                                }
+                            } else {
+                                withContext(Dispatchers.IO) { AClient.send(cfg, key, requestHistory, beforeRequest = { store.reserveApiCall() }) }
+                            }
                         }
                     }
                     apiCallsToday = store.apiCallsToday()

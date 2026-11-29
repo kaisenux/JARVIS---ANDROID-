@@ -1,0 +1,9 @@
+JARVIS local Qwen integration
+
+The Android ONNX Runtime inference code was adapted from
+GustafU233C/local-llms-on-androidFork, originally by dinesh s, under the MIT License.
+The full MIT license is included in this directory.
+
+The Qwen3-0.6B model is downloaded from onnx-community/Qwen3-0.6B-ONNX on Hugging Face.
+The model is distributed under Apache License 2.0. Model and tokenizer SHA-256 values
+are pinned in QwenModelFiles.kt. Inference runs locally after the one-time download.
