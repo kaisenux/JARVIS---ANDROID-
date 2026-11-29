@@ -42,9 +42,11 @@ class QwenModelFiles(context: Context) {
         ) { onProgress(90 + it / 10) }
         val markerTemp = File(directory, ".verified.part")
         markerTemp.writeText("qwen3-0.6b-q4f16-v1")
-        require(markerTemp.renameTo(verifiedMarker) || verifiedMarker.writeText("qwen3-0.6b-q4f16-v1").let { true }) {
-            "Could not save model verification status."
+        if (!markerTemp.renameTo(verifiedMarker)) {
+            markerTemp.delete()
+            verifiedMarker.writeText("qwen3-0.6b-q4f16-v1")
         }
+        require(verifiedMarker.isFile) { "Could not save model verification status." }
         onProgress(100)
     }
 
