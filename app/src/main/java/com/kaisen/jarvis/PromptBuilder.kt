@@ -33,33 +33,52 @@ class PromptBuilder(
     }
 
     fun buildQwenChatPrompt(messages: List<Message>, systemPrompt: String? = null, maxTokens: Int = 500): IntArray {
-        val systemTokens = tokenizer.tokenize(systemPrompt ?: config.defaultSystemPrompt)
+        require(maxTokens > 0) { "maxTokens must be positive." }
+
+        val systemStart = config.roleTokenIds.systemStart
         val assistantStart = config.roleTokenIds.assistantStart
         val end = config.roleTokenIds.endToken
+        val systemTokens = tokenizer.tokenize(systemPrompt ?: config.defaultSystemPrompt)
 
-        val conversationTokens = mutableListOf<Int>()
-        conversationTokens.addAll(config.roleTokenIds.systemStart)
-        conversationTokens.addAll(systemTokens.toList())
-        conversationTokens.add(end)
-
-        val turns = mutableListOf<Int>()
-        for (msg in messages) {
-            val roleTokens = if (msg.isUser) config.roleTokenIds.userStart else assistantStart
-            val msgTokens = tokenizer.tokenize(msg.text)
-            turns.addAll(roleTokens)
-            turns.addAll(msgTokens.toList())
-            turns.add(end)
-        }
-
-        val finalTurns = if (turns.size > maxTokens) {
-            turns.takeLast(maxTokens)
-        } else turns
+        // Reserve room for the role markers and assistant prefix. Keep the start
+        // of an unusually long system prompt rather than cutting through its markers.
+        val systemBudget = (maxTokens - systemStart.size - 1 - assistantStart.size)
+            .coerceAtLeast(0)
+        val boundedSystemTokens = systemTokens.take(systemBudget)
 
         val result = mutableListOf<Int>()
-        result.addAll(conversationTokens)
-        result.addAll(finalTurns)
-        result.addAll(assistantStart)
+        result.addAll(systemStart)
+        result.addAll(boundedSystemTokens)
+        result.add(end)
 
+        val remainingBudget = (maxTokens - result.size - assistantStart.size).coerceAtLeast(0)
+        val selectedTurns = ArrayDeque<List<Int>>()
+        var usedTokens = 0
+
+        // Add complete recent turns first. If the newest turn alone is too long,
+        // trim only its message body while preserving its role and end markers.
+        for (message in messages.asReversed()) {
+            val roleTokens = if (message.isUser) config.roleTokenIds.userStart else assistantStart
+            val bodyTokens = tokenizer.tokenize(message.text)
+            val requiredMarkers = roleTokens.size + 1
+            val available = remainingBudget - usedTokens
+            if (available < requiredMarkers) break
+
+            val bodyBudget = available - requiredMarkers
+            val keptBody = bodyTokens.takeLast(bodyBudget)
+            val turn = buildList {
+                addAll(roleTokens)
+                addAll(keptBody)
+                add(end)
+            }
+            selectedTurns.addFirst(turn)
+            usedTokens += turn.size
+
+            if (keptBody.size < bodyTokens.size) break
+        }
+
+        selectedTurns.forEach(result::addAll)
+        result.addAll(assistantStart)
         return result.toIntArray()
     }
 }
