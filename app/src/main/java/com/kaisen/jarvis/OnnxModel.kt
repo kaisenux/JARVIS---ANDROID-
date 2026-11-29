@@ -173,6 +173,9 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
         shouldStop: () -> Boolean = { false },
         onTokenGenerated: (Int) -> Unit
     ) {
+        require(inputIds.isNotEmpty()) { "The prompt must contain at least one token." }
+        require(maxTokens >= 0) { "maxTokens cannot be negative." }
+
         val generated = inputIds.toMutableList()
         val numLayers = config.numLayers
         val numKvHeads = config.numKvHeads
@@ -185,77 +188,102 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
             listOf("key", "value").forEach { kv ->
                 val name = "past_key_values.$layer.$kv"
                 val shape = longArrayOf(batchSize.toLong(), numKvHeads.toLong(), 0, headDim.toLong())
-                val emptyKV = FloatArray(0)
                 pastKeyValues[name] = if (config.dtype == "float16") {
                     OnnxTensor.createTensor(env, ShortBuffer.wrap(ShortArray(0)), shape, OnnxJavaType.FLOAT16)
                 } else {
-                    OnnxTensor.createTensor(env, FloatBuffer.wrap(emptyKV), shape)
+                    OnnxTensor.createTensor(env, FloatBuffer.wrap(FloatArray(0)), shape)
                 }
             }
         }
 
-        var totalPosition: Long = inputIds.size.toLong()
+        val initialPastValues = pastKeyValues.values.toList()
+        var initialPastOwned = true
+        var currentResult: OrtSession.Result? = null
+        var totalPosition = inputIds.size.toLong()
 
-        for (i in 0 until maxTokens) {
-            if (shouldStop()) break
+        try {
+            for (i in 0 until maxTokens) {
+                if (shouldStop()) break
 
-            val currentInput = if (i == 0) inputIds else intArrayOf(generated.last())
-            val seqLen = currentInput.size.toLong()
+                val currentInput = if (i == 0) inputIds else intArrayOf(generated.last())
+                val seqLen = currentInput.size.toLong()
+                val inputTensors = mutableListOf<OnnxTensor>()
 
-            val inputIdsTensor = OnnxTensor.createTensor(
-                env,
-                LongBuffer.wrap(currentInput.map { it.toLong() }.toLongArray()),
-                longArrayOf(1, seqLen)
-            )
+                try {
+                    val inputIdsTensor = OnnxTensor.createTensor(
+                        env,
+                        LongBuffer.wrap(currentInput.map { it.toLong() }.toLongArray()),
+                        longArrayOf(1, seqLen)
+                    ).also(inputTensors::add)
 
-            val attentionTensor = if (isQwen3) {
-                val attn = LongArray(totalPosition.toInt()) { 1L }
-                OnnxTensor.createTensor(env, LongBuffer.wrap(attn), longArrayOf(1, totalPosition))
-            } else {
-                val attn = LongArray(seqLen.toInt()) { 1L }
-                OnnxTensor.createTensor(env, LongBuffer.wrap(attn), longArrayOf(1, seqLen))
-            }
-            val startPos = totalPosition - seqLen
-            val posArray = LongArray(seqLen.toInt()) { j -> startPos + j }
-            val positionTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(posArray), longArrayOf(1, seqLen))
+                    val attentionTensor = if (isQwen3) {
+                        OnnxTensor.createTensor(
+                            env,
+                            LongBuffer.wrap(LongArray(totalPosition.toInt()) { 1L }),
+                            longArrayOf(1, totalPosition)
+                        )
+                    } else {
+                        OnnxTensor.createTensor(
+                            env,
+                            LongBuffer.wrap(LongArray(seqLen.toInt()) { 1L }),
+                            longArrayOf(1, seqLen)
+                        )
+                    }.also(inputTensors::add)
 
-            val inputs = mutableMapOf<String, OnnxTensor>(
-                "input_ids" to inputIdsTensor,
-                "attention_mask" to attentionTensor,
-                "position_ids" to positionTensor
-            ).apply { putAll(pastKeyValues) }
+                    val startPos = totalPosition - seqLen
+                    val positionTensor = OnnxTensor.createTensor(
+                        env,
+                        LongBuffer.wrap(LongArray(seqLen.toInt()) { j -> startPos + j }),
+                        longArrayOf(1, seqLen)
+                    ).also(inputTensors::add)
 
-            val results = session.run(inputs)
-            val logits = (results[0].value as Array<Array<FloatArray>>)[0].last()
+                    val inputs = mutableMapOf<String, OnnxTensor>(
+                        "input_ids" to inputIdsTensor,
+                        "attention_mask" to attentionTensor,
+                        "position_ids" to positionTensor
+                    ).apply { putAll(pastKeyValues) }
 
-            // Apply temperature or repetition penalty if desired:
-            // val logitsWithTemp = applyTemperature(rawLogits, TEMPERATURE)
-            // val logitsWithPenalty = applyRepetitionPenalty(rawLogits, generated, REPETITION_PENALTY)
-            // val logitsAdjusted = applyRepetitionPenalty(applyTemperature(rawLogits, TEMPERATURE), generated, REPETITION_PENALTY)
+                    val results = session.run(inputs)
+                    // The new run has consumed the previous KV cache. Keep its result
+                    // alive as the owner of the returned cache tensors until the next run.
+                    currentResult?.close()
+                    if (initialPastOwned) {
+                        initialPastValues.forEach { it.close() }
+                        initialPastOwned = false
+                    }
+                    currentResult = results
 
-            val nextTokenId = logits.indices.maxByOrNull { logits[it] } ?: break
-            if (nextTokenId in endTokenIds) break
+                    val outputValues = results.toList().drop(1)
+                    require(outputValues.size >= numLayers * 2) {
+                        "The ONNX model did not return all expected past-key/value tensors."
+                    }
+                    repeat(numLayers * 2) { index ->
+                        val layer = index / 2
+                        val kv = if (index % 2 == 0) "key" else "value"
+                        val name = "past_key_values.$layer.$kv"
+                        pastKeyValues[name] = outputValues[index] as? OnnxTensor
+                            ?: error("ONNX output '$name' is not a tensor.")
+                    }
 
-            onTokenGenerated(nextTokenId)
-            generated.add(nextTokenId)
-            totalPosition += 1
+                    val logits = (results[0].value as Array<Array<FloatArray>>)[0].last()
+                    val nextTokenId = logits.indices.maxByOrNull { logits[it] } ?: break
+                    if (nextTokenId in endTokenIds) break
 
-            results.toList().drop(1).forEachIndexed { index, result ->
-                val layer = index / 2
-                val kv = if (index % 2 == 0) "key" else "value"
-                val name = "past_key_values.$layer.$kv"
-                val ortValue = result.value
-                if (ortValue is OnnxTensor) {
-                    pastKeyValues[name]?.close()
-                    pastKeyValues[name] = ortValue
+                    onTokenGenerated(nextTokenId)
+                    generated.add(nextTokenId)
+                    totalPosition += 1
+                } finally {
+                    inputTensors.asReversed().forEach { tensor ->
+                        runCatching { tensor.close() }
+                    }
                 }
             }
-
-            inputIdsTensor.close()
-            attentionTensor.close()
-            positionTensor.close()
+        } finally {
+            if (currentResult != null) {
+                runCatching { currentResult?.close() }
+            } else if (initialPastOwned) {
+                initialPastValues.forEach { tensor -> runCatching { tensor.close() } }
+            }
         }
-
-        pastKeyValues.values.forEach { it.close() }
     }
 }
