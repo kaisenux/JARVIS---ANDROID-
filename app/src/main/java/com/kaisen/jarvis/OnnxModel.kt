@@ -186,6 +186,7 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
         val headDim = config.headDim
         val batchSize = config.batchSize
         val isQwen3 = config.modelName.contains("qwen3", ignoreCase = true)
+        val modelInputNames = session.inputNames
 
         val pastKeyValues = mutableMapOf<String, OnnxTensor>()
         repeat(numLayers) { layer ->
@@ -235,17 +236,22 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
                     }.also(inputTensors::add)
 
                     val startPos = totalPosition - seqLen
-                    val positionTensor = OnnxTensor.createTensor(
-                        env,
-                        LongBuffer.wrap(LongArray(seqLen.toInt()) { j -> startPos + j }),
-                        longArrayOf(1, seqLen)
-                    ).also(inputTensors::add)
-
                     val inputs = mutableMapOf<String, OnnxTensor>(
                         "input_ids" to inputIdsTensor,
-                        "attention_mask" to attentionTensor,
-                        "position_ids" to positionTensor
-                    ).apply { putAll(pastKeyValues) }
+                        "attention_mask" to attentionTensor
+                    )
+                    // Exported Qwen ONNX graphs differ: some expose position_ids,
+                    // while others derive positions internally. Pass it only when
+                    // the loaded graph explicitly declares that input.
+                    if ("position_ids" in modelInputNames) {
+                        val positionTensor = OnnxTensor.createTensor(
+                            env,
+                            LongBuffer.wrap(LongArray(seqLen.toInt()) { j -> startPos + j }),
+                            longArrayOf(1, seqLen)
+                        ).also(inputTensors::add)
+                        inputs["position_ids"] = positionTensor
+                    }
+                    inputs.putAll(pastKeyValues)
 
                     val results = session.run(inputs)
                     // The new run has consumed the previous KV cache. Keep its result
