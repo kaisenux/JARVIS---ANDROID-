@@ -20,7 +20,7 @@ class LocalQwenEngine private constructor(
             shouldStop = { false },
             onTokenGenerated = { generated.add(it) }
         )
-        return tokenizer.decode(generated.drop(4).toIntArray())
+        return tokenizer.decode(generated.toIntArray())
             .replace("<|im_end|>", "").replace("<|endoftext|>", "").trim()
             .ifBlank { "I couldn't generate a response. Try asking another way." }
     }
