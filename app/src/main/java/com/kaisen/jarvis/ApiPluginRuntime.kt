@@ -213,7 +213,8 @@ class ApiPluginExecutor(
                 }.joinToString("&")
                 connection.disconnect()
                 val getUrl = url + if (query.isEmpty()) "" else (if (url.contains("?")) "&" else "?") + query
-                require(URI(getUrl).host == URI(definition.baseUrl).host)\n                PublicHttpsEndpoint.requirePublicHost(URI(getUrl).host)
+                require(URI(getUrl).host == URI(definition.baseUrl).host)
+                PublicHttpsEndpoint.requirePublicHost(URI(getUrl).host)
                 connection = URI(getUrl).toURL().openConnection() as HttpURLConnection
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = connectTimeoutMs
