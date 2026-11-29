@@ -30,8 +30,12 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
         }
         Log.d(TAG, "Loading model from: ${modelFile.absolutePath}")
         val opts = OrtSession.SessionOptions()
-        opts.setIntraOpNumThreads(4)
-        return env.createSession(modelFile.absolutePath, opts)
+        return try {
+            opts.setIntraOpNumThreads(4)
+            env.createSession(modelFile.absolutePath, opts)
+        } finally {
+            opts.close()
+        }
     }
 
     override fun close() {
