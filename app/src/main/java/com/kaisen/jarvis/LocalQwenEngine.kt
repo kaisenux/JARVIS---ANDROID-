@@ -7,7 +7,7 @@ class LocalQwenEngine private constructor(
     private val promptBuilder: PromptBuilder,
     private val config: ModelConfig
 ) : AutoCloseable {
-    fun generate(history: List<AMessage>): String {
+    internal fun generate(history: List<AMessage>): String {
         val messages = history.takeLast(8).map { Message(it.content, it.role == "user") }
         val inputIds = promptBuilder.buildPromptTokens(
             messages, PromptIntent.QA(config.defaultSystemPrompt + " /no_think"), maxTokens = 512

@@ -1,12 +1,14 @@
 package com.kaisen.jarvis
 
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.util.Log
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
+import java.nio.ShortBuffer
 
 class OnnxModel(private val config: ModelConfig, private val modelFile: File) : AutoCloseable {
 
@@ -185,7 +187,7 @@ class OnnxModel(private val config: ModelConfig, private val modelFile: File) : 
                 val shape = longArrayOf(batchSize.toLong(), numKvHeads.toLong(), 0, headDim.toLong())
                 val emptyKV = FloatArray(0)
                 pastKeyValues[name] = if (config.dtype == "float16") {
-                    createFloat16Tensor(env, emptyKV, shape)
+                    OnnxTensor.createTensor(env, ShortBuffer.wrap(ShortArray(0)), shape, OnnxJavaType.FLOAT16)
                 } else {
                     OnnxTensor.createTensor(env, FloatBuffer.wrap(emptyKV), shape)
                 }
