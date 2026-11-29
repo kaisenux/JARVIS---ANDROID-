@@ -15,8 +15,11 @@ class QwenModelFiles(context: Context) {
     private val directory = File(context.filesDir, "qwen3_0_6b").apply { mkdirs() }
     val modelFile = File(directory, "model_q4f16.onnx")
     val tokenizerFile = File(directory, "tokenizer.json")
+    private val verifiedMarker = File(directory, ".verified")
 
-    fun isReady() = modelFile.isFile && modelFile.length() > 500_000_000L &&
+    fun isReady() = verifiedMarker.isFile &&
+        verifiedMarker.readText().trim() == "qwen3-0.6b-q4f16-v1" &&
+        modelFile.isFile && modelFile.length() > 500_000_000L &&
         tokenizerFile.isFile && tokenizerFile.length() > 5_000_000L
 
     suspend fun download(onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
@@ -37,6 +40,11 @@ class QwenModelFiles(context: Context) {
             tokenizerFile,
             "e7a95fce95bf5b0946d0ddb3f9d7caa030b7e850bbe92b0edb26bcf563e9f3d5"
         ) { onProgress(90 + it / 10) }
+        val markerTemp = File(directory, ".verified.part")
+        markerTemp.writeText("qwen3-0.6b-q4f16-v1")
+        require(markerTemp.renameTo(verifiedMarker) || verifiedMarker.writeText("qwen3-0.6b-q4f16-v1").let { true }) {
+            "Could not save model verification status."
+        }
         onProgress(100)
     }
 
