@@ -6,12 +6,12 @@ This service keeps the OpenAI provider key on the server. The Android app calls 
 
 Requirements: a Cloudflare account, Node.js, and Wrangler.
 
-1. From this folder run `npm create cloudflare@latest` only if you need a local Wrangler setup, then install Wrangler with `npm install -D wrangler`.
+1. Open a terminal in this folder and run `npm install`.
 2. Run `npx wrangler login`.
 3. Set the provider key as a Worker secret: `npx wrangler secret put OPENAI_API_KEY`.
-4. Generate a long random installation token (at least 32 random bytes) and set it: `npx wrangler secret put JARVIS_CLIENT_TOKEN`.
+4. Generate a long random installation token with `openssl rand -hex 32`, then set it: `npx wrangler secret put JARVIS_CLIENT_TOKEN`.
 5. Run `npx wrangler deploy`.
-6. In JARVIS Assistant settings enter `https://YOUR-WORKER.workers.dev/v1`, model `gpt-4o-mini`, and the installation token. Enable paid AI requests only after reviewing billing.
+6. In JARVIS Assistant settings enter `https://YOUR-WORKER.workers.dev/v1` and the installation token. The model is configured by `OPENAI_MODEL` in `wrangler.toml`. Enable paid AI requests only after reviewing billing.
 
 The Worker uses the fixed OpenAI API host, enforces HTTPS by platform, limits requests to 15 per minute per client IP, bounds message and response sizes, and caps completion output at 256 tokens. The client also has a local daily request limit. Cloudflare Workers and the AI provider may charge according to their plans.
 
