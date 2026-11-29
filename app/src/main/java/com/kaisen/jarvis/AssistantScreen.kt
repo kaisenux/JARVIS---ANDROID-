@@ -46,7 +46,7 @@ import javax.crypto.spec.GCMParameterSpec
 private val APanel = Color(0xFF121722)
 private val AAccent = Color(0xFF91A7FF)
 private val AMuted = Color(0xFF9AA4B5)
-private data class AConfig(val endpoint: String, val model: String, val provider: String = "openai")
+private data class AConfig(val endpoint: String, val model: String, val provider: String = "managed")
 private data class AMessage(val role: String, val content: String)
 private data class ToolApprovalUi(
     val call: ProviderToolCall,
@@ -58,9 +58,9 @@ private class AStore(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_provider_config", Context.MODE_PRIVATE)
     private val alias = "jarvis_provider_key_v1"
     fun config() = AConfig(
-        prefs.getString("endpoint", "https://api.openai.com/v1") ?: "https://api.openai.com/v1",
-        prefs.getString("model", "gpt-6-luna")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
-        prefs.getString("provider", "openai") ?: "openai"
+        prefs.getString("endpoint", "https://YOUR-WORKER.workers.dev/v1") ?: "https://YOUR-WORKER.workers.dev/v1",
+        prefs.getString("model", "gpt-4o-mini")?.takeIf { it.isNotBlank() } ?: "gpt-4o-mini",
+        prefs.getString("provider", "managed") ?: "managed"
     )
     fun hasKey() = prefs.contains("cipher") && prefs.contains("iv")
 
@@ -273,7 +273,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("JARVIS Assistant", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(if (connected) "Provider: ${cfg.model}" else "Provider not configured", color = AMuted, fontSize = 11.sp)
+                Text(if (connected) "Managed AI: ${cfg.model}" else "Backend not configured", color = AMuted, fontSize = 11.sp)
                 Text("Cost protection: $apiCallsToday/10 API calls today", color = AMuted, fontSize = 10.sp)
             }
             Box {
@@ -336,9 +336,9 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         if (!connected) {
             Card(colors = CardDefaults.cardColors(containerColor = APanel)) {
                 Column(Modifier.padding(15.dp)) {
-                    Text("Connect an AI provider", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Supports HTTPS services using the OpenAI-compatible chat completions format. Add your own provider URL, model and key.", color = AMuted, fontSize = 12.sp)
-                    Button(onClick = { settings = true }) { Text("Configure provider") }
+                    Text("Connect JARVIS AI", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Connect to the JARVIS managed backend. Your provider API key stays on the server; this app stores only a backend access token.", color = AMuted, fontSize = 12.sp)
+                    Button(onClick = { settings = true }) { Text("Connect backend") }
                 }
             }
         }
@@ -379,7 +379,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 scope.launch {
                     val result = runCatching {
                         val key = store.secret()
-                        if (cfg.provider == "claude" || toolsEnabled) {
+                        if (cfg.provider != "managed" && (cfg.provider == "claude" || toolsEnabled)) {
                             val executable = if (toolsEnabled) loadAssistantExecutableTools(context) else emptyList()
                             val adapter: ProviderToolAdapter = if (cfg.provider == "claude") {
                                 ClaudeToolAdapter(beforeRequest = { store.reserveApiCall() })
@@ -451,7 +451,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
         var validation by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { if (connected) settings = false },
-            title = { Text("Provider settings") },
+            title = { Text("JARVIS backend settings") },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -459,41 +459,27 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                 ) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2433))) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("How to get an API key", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("1. Open the official provider page and sign in.  2. Create a new API key in its developer settings.  3. Copy the key and return here.  4. Select the same provider below, paste the key, enter a model ID and tap Save.", color = AMuted, fontSize = 11.sp, lineHeight = 15.sp)
-                            Text("OpenAI", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(
-                                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://platform.openai.com/api-keys"))) } }
-                            ) { Text("Open OpenAI API keys") }
-                            Text("Anthropic Claude", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            TextButton(
-                                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.anthropic.com/settings/keys"))) } }
-                            ) { Text("Open Anthropic Console keys") }
-                            Text("Paid API usage is OFF by default. Turning it on can incur provider charges. JARVIS defaults to a low-cost model, limits replies to 256 output tokens, keeps recent chat context and stops after 10 API calls per local day. Tool rounds count separately. Ask a parent or guardian to review provider requirements and billing. Never share your API key or paste it into chat.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
+                            Text("Connect to your JARVIS server", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Deploy the backend from the JARVIS repository first. Paste its HTTPS Worker URL and the access token generated for your installation. Your OpenAI provider key is configured only as a server secret and is never sent to this app.", color = AMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text("The backend access token is not an AI provider key. Keep it private; for a public release, replace shared installation tokens with per-user sign-in and server-side authorization.", color = Color(0xFFFFC48A), fontSize = 10.sp, lineHeight = 14.sp)
                         }
                     }
-                    Text("Provider", color = Color.White, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = provider == "openai", onClick = { provider = "openai" }, label = { Text("OpenAI-compatible") })
-                        FilterChip(selected = provider == "claude", onClick = { provider = "claude" }, label = { Text("Claude") })
-                    }
-                    if (provider == "openai") {
-                        OutlinedTextField(endpoint, { endpoint = it }, label = { Text("HTTPS base URL") }, singleLine = true)
-                    } else {
-                        Text("Claude uses the official Anthropic Messages API endpoint.", color = AMuted, fontSize = 10.sp)
-                    }
-                    OutlinedTextField(model, { model = it }, label = { Text("Model ID (OpenAI default: gpt-6-luna)") }, singleLine = true)
-                    OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New API key (blank keeps current)" else "API key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                    Text("Your key is encrypted with Android Keystore and sent only to the configured provider. Never paste it into chat.", color = AMuted, fontSize = 10.sp)
+                    Text("Connection mode", color = Color.White, fontSize = 12.sp)
+                    FilterChip(selected = provider == "managed", onClick = { provider = "managed" }, label = { Text("JARVIS managed backend") })
+                    OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Backend HTTPS URL (include /v1)") }, singleLine = true)
+                    OutlinedTextField(model, { model = it }, label = { Text("Server model ID (default: gpt-4o-mini)") }, singleLine = true)
+                    OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New backend access token (blank keeps current)" else "Backend access token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                    Text("The backend token is encrypted with Android Keystore. The AI provider key stays on the server and is never included in the APK or sent by this app.", color = AMuted, fontSize = 10.sp)
                     if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF9999), fontSize = 11.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     runCatching {
-                        val safe = if (provider == "claude") "https://api.openai.com/v1" else AClient.endpoint(endpoint)
+                        require(provider == "managed") { "Use the JARVIS managed backend mode." }
+                        val safe = AClient.endpoint(endpoint)
                         require(model.isNotBlank()) { "Model ID is required." }
-                        val finalSecret = secret.ifBlank { if (connected) store.secret() else error("API key is required.") }
+                        val finalSecret = secret.ifBlank { if (connected) store.secret() else error("Backend access token is required.") }
                         store.save(safe, model.trim(), finalSecret, provider)
                         cfg = store.config(); connected = true; settings = false; validation = ""
                     }.onFailure { validation = it.message ?: "Invalid settings." }
