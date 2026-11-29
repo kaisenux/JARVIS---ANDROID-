@@ -467,7 +467,7 @@ fun AssistantScreen(modifier: Modifier = Modifier) {
                     Text("Connection mode", color = Color.White, fontSize = 12.sp)
                     FilterChip(selected = provider == "managed", onClick = { provider = "managed" }, label = { Text("JARVIS managed backend") })
                     OutlinedTextField(endpoint, { endpoint = it }, label = { Text("Backend HTTPS URL (include /v1)") }, singleLine = true)
-                    OutlinedTextField(model, { model = it }, label = { Text("Server model ID (default: gpt-4o-mini)") }, singleLine = true)
+                    Text("AI model is selected on the server (default: gpt-4o-mini).", color = AMuted, fontSize = 10.sp)
                     OutlinedTextField(secret, { secret = it }, label = { Text(if (connected) "New backend access token (blank keeps current)" else "Backend access token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
                     Text("The backend token is encrypted with Android Keystore. The AI provider key stays on the server and is never included in the APK or sent by this app.", color = AMuted, fontSize = 10.sp)
                     if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF9999), fontSize = 11.sp)
