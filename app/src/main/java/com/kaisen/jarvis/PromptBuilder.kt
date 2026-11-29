@@ -56,7 +56,7 @@ class PromptBuilder(
         // Preserve the newest conversation turns and never split role/end markers.
         for (message in messages.asReversed()) {
             val roleTokens = if (message.isUser) config.roleTokenIds.userStart else assistantStart
-            val bodyTokens = tokenizer.tokenize(message.text)
+            val bodyTokens = tokenizer.tokenize(message.text).toList()
             val markerCost = roleTokens.size + 1
             val available = remainingBudget - usedTokens
             if (available < markerCost) break
