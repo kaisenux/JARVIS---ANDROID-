@@ -1,6 +1,6 @@
-# JARVIS for Android
+# JARVIS
 
-A native Android workspace for coding and visual design, created by Kaisen.
+A native Android workspace with a Windows desktop companion, created by Kaisen.
 
 ## Current build: 0.2.0-dev
 
@@ -71,3 +71,9 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`. Successful workflow run
 - Application ID: `com.kaisen.jarvis`
 - Creator credit: Kaisen (project creator)
 - App icon: intentionally deferred until its design is chosen.
+
+## Windows desktop companion
+
+The first Windows desktop companion is in `windows/JARVIS-Windows`. It connects to the existing HTTPS Worker and packages as a single Windows x64 executable through GitHub Actions. It can propose local file and desktop actions; each action requires a one-time approval. File operations stay inside a user-selected workspace, file creation does not overwrite existing files, and PowerShell runs as the current user without elevation.
+
+See [the Windows setup and security notes](windows/JARVIS-Windows/README.md). The access token is protected with Windows DPAPI. The current text-only backend cannot interpret screenshots.
