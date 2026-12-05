@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import java.io.File
+import java.util.UUID
 
 private val CBG = Color(0xFF050A13)
 private val CCARD = Color(0xFF0D1726)
@@ -37,39 +38,77 @@ private val CBLUE = Color(0xFF27C8FF)
 @Composable
 fun ScreenControlScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("jarvis_screen_control", Context.MODE_PRIVATE) }
+    val prefs = remember(context) {
+        context.getSharedPreferences(ScreenCaptureService.PREFS_NAME, Context.MODE_PRIVATE)
+    }
     var accessibilityEnabled by remember { mutableStateOf(accessibilityIsEnabled(context)) }
     var actionToApprove by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("Screen sharing is off.") }
-    var path by remember { mutableStateOf(prefs.getString("last_capture", null)) }
-    var capturedAt by remember { mutableLongStateOf(prefs.getLong("last_capture_time", 0L)) }
-    var bitmap by remember(path) { mutableStateOf(path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }) }
+    var captureRequestId by remember { mutableStateOf<String?>(null) }
+    var path by remember { mutableStateOf(prefs.getString(ScreenCaptureService.KEY_LAST_CAPTURE, null)) }
+    var capturedAt by remember {
+        mutableLongStateOf(prefs.getLong(ScreenCaptureService.KEY_LAST_CAPTURE_TIME, 0L))
+    }
+    var bitmap by remember(path) {
+        mutableStateOf(path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() })
+    }
 
     val screenConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val intent = Intent(context, ScreenCaptureService::class.java).apply {
-                action = ScreenCaptureService.ACTION_CAPTURE
-                putExtra(ScreenCaptureService.EXTRA_CODE, result.resultCode)
-                putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
+            val requestId = UUID.randomUUID().toString()
+            val prepared = prefs.edit()
+                .putString(ScreenCaptureService.KEY_REQUEST_ID, requestId)
+                .putString(ScreenCaptureService.KEY_STATUS, ScreenCaptureService.STATUS_CAPTURING)
+                .remove(ScreenCaptureService.KEY_ERROR)
+                .commit()
+            if (!prepared) {
+                message = "Could not prepare screen capture. Please try again."
+            } else {
+                val intent = Intent(context, ScreenCaptureService::class.java).apply {
+                    action = ScreenCaptureService.ACTION_CAPTURE
+                    putExtra(ScreenCaptureService.EXTRA_CODE, result.resultCode)
+                    putExtra(ScreenCaptureService.EXTRA_DATA, result.data)
+                    putExtra(ScreenCaptureService.EXTRA_REQUEST_ID, requestId)
+                }
+                runCatching { ContextCompat.startForegroundService(context, intent) }
+                    .onSuccess {
+                        captureRequestId = requestId
+                        message = "Approved. Capturing one screen image…"
+                    }
+                    .onFailure { error ->
+                        val detail = error.message?.take(160) ?: "Please try again."
+                        prefs.edit().putString(ScreenCaptureService.KEY_STATUS, ScreenCaptureService.STATUS_FAILED)
+                            .putString(ScreenCaptureService.KEY_ERROR, "Could not start screen capture: $detail")
+                            .apply()
+                        message = "Could not start screen capture: $detail"
+                    }
             }
-            ContextCompat.startForegroundService(context, intent)
-            message = "Approved. Capturing one screen image…"
-        } else message = "Screen capture cancelled."
+        } else {
+            message = "Screen capture cancelled."
+        }
     }
 
     LaunchedEffect(Unit) {
         while (true) {
             accessibilityEnabled = accessibilityIsEnabled(context)
-            if (message.startsWith("Approved.")) {
-                val latest = prefs.getLong("last_capture_time", 0L)
-                if (latest > capturedAt) {
-                    path = prefs.getString("last_capture", null)
-                    capturedAt = latest
-                    bitmap = path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
-                    message = "Screenshot saved privately on this phone."
+            val requestId = captureRequestId
+            if (requestId != null && prefs.getString(ScreenCaptureService.KEY_REQUEST_ID, null) == requestId) {
+                when (prefs.getString(ScreenCaptureService.KEY_STATUS, null)) {
+                    ScreenCaptureService.STATUS_COMPLETE -> {
+                        path = prefs.getString(ScreenCaptureService.KEY_LAST_CAPTURE, null)
+                        capturedAt = prefs.getLong(ScreenCaptureService.KEY_LAST_CAPTURE_TIME, 0L)
+                        bitmap = path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+                        message = "Screenshot saved privately on this phone."
+                        captureRequestId = null
+                    }
+                    ScreenCaptureService.STATUS_FAILED -> {
+                        message = prefs.getString(ScreenCaptureService.KEY_ERROR, null)
+                            ?: "Screen capture failed. Please try again."
+                        captureRequestId = null
+                    }
                 }
             }
-            delay(700)
+            delay(500)
         }
     }
 
@@ -93,7 +132,8 @@ fun ScreenControlScreen(modifier: Modifier = Modifier) {
                     Image(shot.asImageBitmap(), contentDescription = "Last locally captured screen", modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp))
                     OutlinedButton(onClick = {
                         path?.let { File(it).delete() }
-                        prefs.edit().remove("last_capture").remove("last_capture_time").apply()
+                        prefs.edit().remove(ScreenCaptureService.KEY_LAST_CAPTURE)
+                            .remove(ScreenCaptureService.KEY_LAST_CAPTURE_TIME).apply()
                         path = null
                         bitmap = null
                         capturedAt = 0L
