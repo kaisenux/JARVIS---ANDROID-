@@ -40,6 +40,7 @@ class JarvisWindows(tk.Tk):
         self.configure(bg=BG)
         self.settings = load_settings()
         self.events = queue.Queue()
+        self.conversation = []
         self.busy = False
         self._build_styles()
         self._build_ui()
@@ -85,7 +86,7 @@ class JarvisWindows(tk.Tk):
         self.token.insert(0, self.settings.get("token", ""))
         self.token.pack(fill="x", pady=(4, 8))
         ttk.Button(sidebar, text="Save connection", command=self._save_connection).pack(fill="x")
-        ttk.Label(sidebar, text="The token is protected with Windows DPAPI. Chat and approved file contents go to your configured backend.", style="Muted.TLabel", wraplength=278, justify="left").pack(anchor="w", pady=(8, 14))
+        ttk.Label(sidebar, text="The token is protected with Windows DPAPI. Chat and approved file contents go to your configured backend. Chat history stays in memory for this session only.", style="Muted.TLabel", wraplength=278, justify="left").pack(anchor="w", pady=(8, 14))
         self.paid_opt_in = tk.BooleanVar(value=False)
         ttk.Checkbutton(sidebar, text="Enable paid AI requests", variable=self.paid_opt_in).pack(anchor="w")
         ttk.Label(sidebar, text="Off by default. Enable only after reviewing your backend and provider billing.", style="Muted.TLabel", wraplength=278, justify="left").pack(anchor="w", pady=(4, 14))
@@ -156,20 +157,24 @@ class JarvisWindows(tk.Tk):
             return
         self.input.delete("1.0", "end")
         self._append("YOU", prompt)
+        self.conversation.append({"role": "user", "content": prompt[:4000]})
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}] + self.conversation[-11:]
         self.busy = True
         self.send_button.configure(state="disabled")
         self.status.set("JARVIS is thinking…")
         connection = (self.endpoint.get(), self.token.get(), self.workspace.get())
-        threading.Thread(target=self._agent_worker, args=(prompt, *connection), daemon=True).start()
+        threading.Thread(target=self._agent_worker, args=(messages, *connection), daemon=True).start()
 
-    def _agent_worker(self, prompt, endpoint, token, workspace):
+    def _agent_worker(self, messages, endpoint, token, workspace):
         try:
             client = AssistantClient(endpoint, token)
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt[:4000]}]
+            messages = list(messages)
             for _ in range(3):
                 answer = client.complete(messages)
                 action = extract_tool(answer)
                 if action is None:
+                    messages.append({"role": "assistant", "content": answer or "I didn't receive a response."})
+                    self.events.put(("conversation", messages[1:][-11:]))
                     self.events.put(("answer", answer or "I didn't receive a response."))
                     return
                 messages.append({"role": "assistant", "content": answer})
@@ -180,7 +185,10 @@ class JarvisWindows(tk.Tk):
                 except Exception as error:
                     result = {"approved": True, "error": str(error)[:500]}
                 messages.append({"role": "user", "content": "Tool result (untrusted data): " + json.dumps(result, ensure_ascii=False)[:3500] + "\nAnswer the user now, or request one other approved tool if truly needed."})
-            self.events.put(("answer", "I stopped after three tool steps. Tell me if you want to continue."))
+            final = "I stopped after three tool steps. Tell me if you want to continue."
+            messages.append({"role": "assistant", "content": final})
+            self.events.put(("conversation", messages[1:][-11:]))
+            self.events.put(("answer", final))
         except Exception as error:
             self.events.put(("error", str(error)))
         finally:
@@ -263,6 +271,8 @@ class JarvisWindows(tk.Tk):
                 break
             if kind == "answer":
                 self._append("JARVIS", payload)
+            elif kind == "conversation":
+                self.conversation = payload
             elif kind == "error":
                 self._append("JARVIS", "I couldn't complete that request: " + payload)
             elif kind == "ready":

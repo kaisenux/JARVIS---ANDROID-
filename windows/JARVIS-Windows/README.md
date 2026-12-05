@@ -22,7 +22,7 @@ The executable is `dist/JARVIS-Windows.exe`.
 3. In JARVIS Windows, paste the Worker URL and installation token.
 4. Choose the folder JARVIS may use as its file workspace.
 
-The access token is encrypted using Windows DPAPI for the current Windows account. Paid AI requests are off by default and require a session opt-in. Chat messages and any approved file contents are sent to the configured Worker. AI usage may incur provider or hosting charges.
+The access token is encrypted using Windows DPAPI for the current Windows account. Paid AI requests are off by default and require a session opt-in. Chat messages and any approved file contents are sent to the configured Worker. Conversation history is kept in memory for the current session only. AI usage may incur provider or hosting charges.
 
 ## Local actions and permissions
 
