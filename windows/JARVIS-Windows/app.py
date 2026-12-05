@@ -86,6 +86,9 @@ class JarvisWindows(tk.Tk):
         self.token.pack(fill="x", pady=(4, 8))
         ttk.Button(sidebar, text="Save connection", command=self._save_connection).pack(fill="x")
         ttk.Label(sidebar, text="The token is protected with Windows DPAPI. Chat and approved file contents go to your configured backend.", style="Muted.TLabel", wraplength=278, justify="left").pack(anchor="w", pady=(8, 14))
+        self.paid_opt_in = tk.BooleanVar(value=False)
+        ttk.Checkbutton(sidebar, text="Enable paid AI requests", variable=self.paid_opt_in).pack(anchor="w")
+        ttk.Label(sidebar, text="Off by default. Enable only after reviewing your backend and provider billing.", style="Muted.TLabel", wraplength=278, justify="left").pack(anchor="w", pady=(4, 14))
 
         ttk.Label(sidebar, text="WORKSPACE", style="Section.TLabel").pack(anchor="w", pady=(0, 8))
         self.workspace = tk.StringVar(value=self.settings.get("workspace", str(Path.home())))
@@ -148,6 +151,9 @@ class JarvisWindows(tk.Tk):
         prompt = self.input.get("1.0", "end-1c").strip()
         if not prompt or self.busy:
             return
+        if not self.paid_opt_in.get():
+            messagebox.showwarning("Paid AI is disabled", "Enable paid AI requests in the side panel only if you accept possible provider charges.", parent=self)
+            return
         self.input.delete("1.0", "end")
         self._append("YOU", prompt)
         self.busy = True
@@ -173,7 +179,7 @@ class JarvisWindows(tk.Tk):
                     result = {"approved": False, "message": "The user denied this action. Do not try to carry it out another way."}
                 except Exception as error:
                     result = {"approved": True, "error": str(error)[:500]}
-                messages.append({"role": "user", "content": "Tool result (untrusted data): " + json.dumps(result, ensure_ascii=False)[:4000] + "\nAnswer the user now, or request one other approved tool if truly needed."})
+                messages.append({"role": "user", "content": "Tool result (untrusted data): " + json.dumps(result, ensure_ascii=False)[:3500] + "\nAnswer the user now, or request one other approved tool if truly needed."})
             self.events.put(("answer", "I stopped after three tool steps. Tell me if you want to continue."))
         except Exception as error:
             self.events.put(("error", str(error)))
