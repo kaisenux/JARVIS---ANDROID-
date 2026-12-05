@@ -10,10 +10,10 @@ On Windows with Python 3.12:
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-pyinstaller --noconfirm --clean --windowed --name JARVIS --collect-all pyautogui --collect-all PIL app.py
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name JARVIS-Windows --collect-all pyautogui --collect-all PIL app.py
 ```
 
-The executable is `dist/JARVIS/JARVIS.exe`.
+The executable is `dist/JARVIS-Windows.exe`.
 
 ## Setup
 
